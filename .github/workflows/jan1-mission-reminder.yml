@@ -1,13 +1,13 @@
-name: Dark Mind Lab — Jan 1 2027 Mission Registration Reminder
+name: Dark Mind Lab — Jan 1 2027 Mission Registration Reminder (Free ntfy)
 
 on:
   schedule:
-    # 08:30 Asia/Bangkok on Jan 1 (UTC 01:30 on Jan 1)
-    - cron: "30 1 1 1 *"
+    # 07:45 Asia/Bangkok on Jan 1 (15 min before Slot 1 at 08:00!)
+    - cron: "45 0 1 1 *"
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: "Dry run only (skip sending real email)"
+      send_test:
+        description: "Send test notification to your ntfy phone app right now"
         required: false
         default: "true"
         type: choice
@@ -21,35 +21,49 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Send Jan 1 Shopee Mission Registration Email Alert
+      - name: Send Jan 1 Shopee Mission Registration Push Alert via ntfy
         env:
-          MISSION_REEL_WEBHOOK_URL: ${{ secrets.MISSION_REEL_WEBHOOK_URL }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
-          import datetime, os, urllib.request, json
+          import datetime, json, os, urllib.request
 
           bkk = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
-          dry = os.environ.get("DRY_RUN", "false").lower() == "true"
           event = os.environ.get("EVENT_NAME", "")
-
           if event == "schedule" and bkk.year < 2027:
             print(f"[SKIP] Scheduled run before 2027 ({bkk.isoformat()})")
             raise SystemExit(0)
 
-          url = os.environ["MISSION_REEL_WEBHOOK_URL"].strip()
+          topic = os.environ["NTFY_TOPIC"].strip()
+          body = "\n".join([
+            "🚨 วันนี้ 1 มกราคม — ได้เวลากดลงทะเบียน Facebook Reels Mission รอบมกราคมแล้วครับ!",
+            "",
+            "1) แตะปุ่มด้านล่างเข้าหน้า Shopee Campaign",
+            "2) กด 'ลงทะเบียนเข้าร่วม Mission' (Facebook Reels Mission)",
+            "3) รอรับคลิปสั้น 5 รอบ/วัน (08:00 / 10:30 / 14:00 / 16:30 / 20:30 น.) ได้เลย!",
+          ])
           payload = {
-            "mode": "jan1_reminder",
-            "month_label": bkk.strftime("%m/%Y"),
-            "dry_run": dry,
+            "topic": topic,
+            "title": "🚨 1 ม.ค. — กดลงทะเบียน Shopee Facebook Reels Mission!",
+            "message": body,
+            "priority": 5,
+            "tags": ["rotating_light", "moneybag"],
+            "click": "https://affiliate.shopee.co.th/campaign/campaign_list",
+            "actions": [
+              {
+                "action": "view",
+                "label": "🚀 เปิดหน้าลงทะเบียน Shopee Mission",
+                "url": "https://affiliate.shopee.co.th/campaign/campaign_list",
+              }
+            ],
           }
           req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
+            "https://ntfy.sh",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
           )
-          with urllib.request.urlopen(req, timeout=30) as resp:
-            print(f"[OK] Jan 1 reminder webhook ({resp.status}): {resp.read().decode()[:200]}")
+          with urllib.request.urlopen(req, timeout=20) as resp:
+            print(f"[OK] Sent free ntfy Jan 1 reminder ({resp.status})")
           PY

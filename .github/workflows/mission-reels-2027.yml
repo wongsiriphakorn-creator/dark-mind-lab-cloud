@@ -1,14 +1,14 @@
-name: Dark Mind Lab — Mission Reels 2027 (3 Short Reels/Day -> Drive + Email)
+name: Dark Mind Lab — Mission Reels 2027 (5 Short Reels/Day -> Free ntfy Push)
 
 on:
   schedule:
     # Auto-starts Jan 1, 2027 (dormant before 2027-01-01 Asia/Bangkok!)
-    # 08:50 Asia/Bangkok -> Email alert ready ~09:00
-    - cron: "50 1 * * *"
-    # 14:50 Asia/Bangkok -> Email alert ready ~15:00
-    - cron: "50 7 * * *"
-    # 20:20 Asia/Bangkok -> Email alert ready ~20:30
-    - cron: "20 13 * * *"
+    # 5 Short Mission Reels/day = 155 Reels/month (0 Zapier tasks, 100% FREE!)
+    - cron: "50 0 * * *"   # 07:50 BKK -> arrives ~08:00
+    - cron: "20 3 * * *"   # 10:20 BKK -> arrives ~10:30
+    - cron: "50 6 * * *"   # 13:50 BKK -> arrives ~14:00
+    - cron: "20 9 * * *"   # 16:20 BKK -> arrives ~16:30
+    - cron: "20 13 * * *"  # 20:20 BKK -> arrives ~20:30
   workflow_dispatch:
     inputs:
       force_run:
@@ -20,7 +20,7 @@ on:
           - "true"
           - "false"
       dry_run:
-        description: "Dry run only (render 60s Mission Reel without saving to Drive or emailing)"
+        description: "Dry run only (render 50s Mission Reel without pushing ntfy notification)"
         required: false
         default: "true"
         type: choice
@@ -28,9 +28,9 @@ on:
           - "true"
           - "false"
       slot:
-        description: "Slot label (09:00 / 15:00 / 20:30)"
+        description: "Slot label (08:00 / 10:30 / 14:00 / 16:30 / 20:30)"
         required: false
-        default: "09:00"
+        default: "08:00"
         type: string
 
 permissions:
@@ -65,15 +65,15 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Build 45-60s Mission Reel & Notify via Drive + Email
+      - name: Build 45-55s Mission Reel & Push Free Mobile Alert via ntfy
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_NO_KEYRING: "true"
-          MISSION_REEL_WEBHOOK_URL: ${{ secrets.MISSION_REEL_WEBHOOK_URL }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE_RUN: ${{ github.event.inputs.force_run || 'false' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-          REEL_SLOT: ${{ github.event.schedule == '50 1 * * *' && '09:00' || (github.event.schedule == '50 7 * * *' && '15:00' || (github.event.schedule == '20 13 * * *' && '20:30' || github.event.inputs.slot || 'manual')) }}
+          REEL_SLOT: ${{ github.event.schedule == '50 0 * * *' && '08:00' || (github.event.schedule == '20 3 * * *' && '10:30' || (github.event.schedule == '50 6 * * *' && '14:00' || (github.event.schedule == '20 9 * * *' && '16:30' || (github.event.schedule == '20 13 * * *' && '20:30' || github.event.inputs.slot || 'manual')))) }}
         run: python3 src/mission_reel_factory.py
 
       - name: Commit updated Mission Reel history log

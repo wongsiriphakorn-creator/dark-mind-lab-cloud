@@ -27,7 +27,6 @@ GEMINI_CLI = shutil.which("gemini-api") or str(Path.home() / ".local" / "bin" / 
 FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg")
 FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 
-# Import reusable audio & b-roll helpers from our existing factory
 sys.path.insert(0, str(ROOT / "src"))
 from fetch_broll import fetch_wikimedia_photo, grade_dark_noir  # noqa: E402
 from generate_audio_and_vo import generate_dark_score_and_sfx, synthesize_edge_fallback  # noqa: E402
@@ -223,7 +222,6 @@ def render_mission_reel(script: dict, book: dict, vo_wav: Path, bgm_wav: Path, b
     total_dur = min(85.0, vo_dur + 0.8)
     frames = int(round(total_dur * FPS))
 
-    # Build Dark Noir backdrop with real documentary B-roll + editorial framing
     base = Image.new("RGB", (W, H), (10, 13, 22))
     if broll_jpg and broll_jpg.exists():
         broll = ImageOps.fit(Image.open(broll_jpg).convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
@@ -260,19 +258,16 @@ def render_mission_reel(script: dict, book: dict, vo_wav: Path, bgm_wav: Path, b
         t = fi / FPS
         frame = bg_rgb.copy()
         dr = ImageDraw.Draw(frame, "RGBA")
-        # Sleek animated radar & glowing book emblem card in center
         for r, a in [(190, 95), (275, 55)]:
             dr.ellipse([(cx - r, cy - r), (cx + r, cy + r)], outline=(245, 158, 11, a), width=3)
         ang = (t * 36.0) % 360.0
         dr.arc([(cx - 230, cy - 230), (cx + 230, cy + 230)], ang, ang + 110, fill=(239, 68, 68, 225), width=5)
         dr.arc([(cx - 230, cy - 230), (cx + 230, cy + 230)], ang + 180, ang + 290, fill=(245, 158, 11, 225), width=5)
-        # Floating sleek book silhouette card
         bob = int(math.sin(t * 2.2) * 10)
         dr.rounded_rectangle([(385, 725 + bob), (695, 1095 + bob)], radius=18, fill=(16, 20, 32, 245), outline=(245, 158, 11, 235), width=5)
         dr.rectangle([(410, 728 + bob), (426, 1092 + bob)], fill=(239, 68, 68, 220))
         dr.rounded_rectangle([(452, 775 + bob), (668, 800 + bob)], radius=6, fill=(245, 158, 11, 200))
         dr.rounded_rectangle([(452, 825 + bob), (620, 842 + bob)], radius=6, fill=(255, 255, 255, 90))
-        # Animated soundwave visualizer bar below book
         for k in range(15):
             bh = int(16 + 26 * abs(math.sin(t * 7.0 + k * 0.55)))
             bx = 445 + k * 16
@@ -282,7 +277,6 @@ def render_mission_reel(script: dict, book: dict, vo_wav: Path, bgm_wav: Path, b
     if proc.wait() != 0:
         raise RuntimeError("FFmpeg raw reel render failed")
 
-    # Build HarfBuzz Kanit ASS overlays + captions
     dur_ms = int(round(total_dur * 1000))
     t_clean = esc_ass(script["title"])
     hl_clean = esc_ass(script["title_hl"])
@@ -321,7 +315,6 @@ def render_mission_reel(script: dict, book: dict, vo_wav: Path, bgm_wav: Path, b
     ass_path = Path("/tmp/mission_reel.ass")
     ass_path.write_text("\n".join(ass_lines) + "\n", encoding="utf-8")
 
-    # Mix BGM + VO + opening boom
     mixed_wav = BUILD_DIR / "reel_audio.wav"
     fade_out = max(1.0, total_dur - 1.5)
     subprocess.run(
@@ -360,11 +353,77 @@ def gh_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
 
+def get_or_create_monthly_release(repo: str, token: str, month_tag: str) -> dict:
+    r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/{month_tag}", headers=gh_headers(token), timeout=20)
+    if r.status_code == 200:
+        return r.json()
+    c = requests.post(
+        f"https://api.github.com/repos/{repo}/releases",
+        headers=gh_headers(token),
+        json={
+            "tag_name": month_tag,
+            "name": f"Mission Reels Drop ({month_tag})",
+            "body": "Auto-generated 45-60s Facebook Reels ready for 1-tap mobile download & Shopee product tagging (auto-pruned after 7 days).",
+            "draft": False,
+            "prerelease": True,
+        },
+        timeout=30,
+    )
+    c.raise_for_status()
+    return c.json()
+
+
+def prune_old_assets(repo: str, token: str, release: dict, keep_days: int = 7):
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=keep_days)
+    for asset in release.get("assets", []):
+        created = asset.get("created_at", "")
+        try:
+            dt = datetime.datetime.fromisoformat(created.replace("Z", "+00:00"))
+            if dt < cutoff:
+                requests.delete(
+                    f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}",
+                    headers=gh_headers(token),
+                    timeout=15,
+                )
+        except Exception:
+            continue
+
+
+def send_ntfy_push(topic: str, reel_id: str, slot: str, title: str, caption: str, book: dict, mp4_url: str):
+    """Sends 100% free mobile push notification via ntfy.sh JSON API with 1-tap MP4 download button (0 Zapier tasks!)."""
+    body_lines = [
+        f"🎬 {title}",
+        "",
+        f"🏷️ ติดแท็ก Shopee (1 ชิ้น): {book['book_title']}",
+        "",
+        "📋 แคปชันพร้อม Copy:",
+        caption,
+        "",
+        "⚡ 20 วิบนมือถือ: แตะ 'โหลดคลิป MP4' ด้านล่าง → โพสต์เป็น Facebook Reel (สาธารณะ) → วางแคปชัน + ติดแท็กหนังสือ 1 ชิ้น",
+    ]
+    actions = [{"action": "view", "label": "📥 โหลดคลิป MP4", "url": mp4_url}]
+    if book.get("shopee_url"):
+        actions.append({"action": "view", "label": "🛒 ดูหนังสือ Shopee", "url": book["shopee_url"]})
+
+    payload = {
+        "topic": topic,
+        "title": f"🎬 Mission Reel {reel_id} ({slot} น.) พร้อมโพสต์!",
+        "message": "\n".join(body_lines),
+        "priority": 4,
+        "tags": ["clapper", "moneybag"],
+        "click": mp4_url,
+        "actions": actions,
+    }
+    resp = requests.post("https://ntfy.sh", json=payload, timeout=25)
+    resp.raise_for_status()
+    print(f"[OK] Sent free ntfy mobile push ({resp.status_code}) -> topic={topic[:8]}***", flush=True)
+
+
 def main():
     now_bkk = datetime.datetime.now(BKK_TZ)
     force_run = os.environ.get("FORCE_RUN", "false").lower() == "true"
     dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
-    slot = os.environ.get("REEL_SLOT", "09:00")
+    slot = os.environ.get("REEL_SLOT", "08:00")
 
     if now_bkk.date() < START_DATE_BKK and not force_run:
         print(f"[DORMANT] Today is {now_bkk.date()} (Asia/Bangkok). Mission Reel 2027 auto-starts on {START_DATE_BKK}. Skipping cleanly.", flush=True)
@@ -402,73 +461,40 @@ def main():
     out_mp4 = BUILD_DIR / safe_file_name
     render_mission_reel(script, book, vo_wav, AUDIO_DIR / "dark_bgm_loop.wav", AUDIO_DIR / "sfx_boom.wav", broll_jpg, out_mp4, reel_num)
 
-    webhook_url = os.environ.get("MISSION_REEL_WEBHOOK_URL", "").strip()
-    if not webhook_url:
-        raise RuntimeError("Missing MISSION_REEL_WEBHOOK_URL secret.")
+    ntfy_topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not ntfy_topic:
+        raise RuntimeError("Missing NTFY_TOPIC secret.")
 
     if dry_run:
-        r = requests.post(
-            webhook_url,
-            json={
-                "reel_id": reel_id, "slot": slot, "title": script["title"],
-                "caption": script["facebook_caption"], "book_title": book["book_title"],
-                "shopee_url": book.get("shopee_url", ""), "video_url": "https://example.com/dry.mp4",
-                "file_name": safe_file_name, "dry_run": True,
-            },
-            timeout=30,
-        )
-        r.raise_for_status()
-        print(f"[DRY RUN OK] Mission Reel {reel_id} verified ({out_mp4.stat().st_size/1e6:.1f} MB); webhook ({r.status_code})", flush=True)
+        print(f"[DRY RUN OK] Mission Reel {reel_id} verified ({out_mp4.stat().st_size/1e6:.1f} MB); ntfy topic configured (0 Zapier tasks!)", flush=True)
         return
 
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
-    tag = f"temp-mr-{reel_num}-{int(time.time())}"
-    rel = requests.post(
-        f"https://api.github.com/repos/{repo}/releases",
-        headers=gh_headers(token),
-        json={"tag_name": tag, "name": f"Temp transfer ({tag})", "draft": False, "prerelease": True},
-        timeout=30,
-    )
-    rel.raise_for_status()
-    rel_data = rel.json()
-    rel_id = rel_data["id"]
+    month_tag = f"mission-reels-{now_bkk.strftime('%Y-%m')}"
+    rel = get_or_create_monthly_release(repo, token, month_tag)
+    prune_old_assets(repo, token, rel, keep_days=7)
 
-    try:
-        up_url = rel_data["upload_url"].split("{")[0] + f"?name={safe_file_name}"
-        hdr = gh_headers(token)
-        hdr["Content-Type"] = "video/mp4"
-        with open(out_mp4, "rb") as f:
-            asset_r = requests.post(up_url, headers=hdr, data=f, timeout=180)
-        asset_r.raise_for_status()
-        dl_url = asset_r.json()["browser_download_url"]
+    up_url = rel["upload_url"].split("{")[0] + f"?name={safe_file_name}"
+    hdr = gh_headers(token)
+    hdr["Content-Type"] = "video/mp4"
+    with open(out_mp4, "rb") as f:
+        asset_r = requests.post(up_url, headers=hdr, data=f, timeout=180)
+    asset_r.raise_for_status()
+    mp4_url = asset_r.json()["browser_download_url"]
 
-        r = requests.post(
-            webhook_url,
-            json={
-                "reel_id": reel_id, "slot": slot, "title": script["title"],
-                "caption": script["facebook_caption"], "book_title": book["book_title"],
-                "shopee_url": book.get("shopee_url", ""), "video_url": dl_url,
-                "file_name": safe_file_name, "dry_run": False,
-            },
-            timeout=30,
-        )
-        r.raise_for_status()
-        print(f"[OK] Sent Mission Reel {reel_id} to Drive + Email notifier ({r.status_code})", flush=True)
-        time.sleep(65)
+    send_ntfy_push(ntfy_topic, reel_id, slot, script["title"], script["facebook_caption"], book, mp4_url)
 
-        log.append({
-            "reel_id": reel_id,
-            "title": script["title"],
-            "book_title": book["book_title"],
-            "category": book["category"],
-            "slot": slot,
-            "created_at": now_bkk.isoformat(timespec="seconds"),
-        })
-        LOG_PATH.write_text(json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    finally:
-        requests.delete(f"https://api.github.com/repos/{repo}/releases/{rel_id}", headers=gh_headers(token), timeout=20)
-        requests.delete(f"https://api.github.com/repos/{repo}/git/refs/tags/{tag}", headers=gh_headers(token), timeout=20)
+    log.append({
+        "reel_id": reel_id,
+        "title": script["title"],
+        "book_title": book["book_title"],
+        "category": book["category"],
+        "slot": slot,
+        "mp4_url": mp4_url,
+        "created_at": now_bkk.isoformat(timespec="seconds"),
+    })
+    LOG_PATH.write_text(json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
