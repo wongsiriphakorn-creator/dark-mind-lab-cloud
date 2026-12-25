@@ -1,0 +1,8 @@
+build/
+__pycache__/
+*.pyc
+.env
+*.wav
+*.mp4
+*.jpg
+!assets/

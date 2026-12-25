@@ -1,0 +1,230 @@
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+QUEUE_PATH = ROOT / "episodes_queue.json"
+LOG_PATH = ROOT / "published_log.json"
+BUILD_DIR = ROOT / "build"
+BUILD_DIR.mkdir(parents=True, exist_ok=True)
+
+GEMINI_CLI = shutil.which("gemini-api") or str(Path.home() / ".local" / "bin" / "gemini-api")
+
+VISUAL_ARCHETYPES = [
+    ("ch01_hook", "hook_puppet", "#EF4444", "boom"),
+    ("ch02_tactic1", "decoy_bars", "#F59E0B", "boom"),
+    ("ch03_tactic2", "maze_blueprint", "#EF4444", "whoosh"),
+    ("ch04_tactic3", "fomo_oscilloscope", "#EF4444", "ping"),
+    ("ch05_tactic4", "anchor_meters", "#F59E0B", "boom"),
+    ("ch06_tactic5", "split_comparison", "#EF4444", "whoosh"),
+    ("ch07_defense", "defense_shield", "#10B981", "boom"),
+]
+
+
+def call_gemini_text(prompt: str, system: str) -> str:
+    models = ["gemini-helium", "gemini-3.5-flash-lite"]
+    last_err = ""
+    env = os.environ.copy()
+    env["GEMINI_NO_KEYRING"] = "true"
+    for model in models:
+        for attempt in range(3):
+            cmd = [
+                GEMINI_CLI,
+                "generate",
+                prompt,
+                "-m",
+                model,
+                "--system",
+                system,
+                "--stream=false",
+                "-o",
+                "json",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, env=env)
+            if res.returncode == 0 and res.stdout.strip():
+                try:
+                    data = json.loads(res.stdout)
+                    chunks = []
+                    for step in data.get("steps", []):
+                        if step.get("type") == "model_output":
+                            for c in step.get("content", []):
+                                if c.get("type") == "text" and c.get("text"):
+                                    chunks.append(c["text"])
+                    text = "".join(chunks).strip()
+                    if text:
+                        return text
+                except json.JSONDecodeError:
+                    return res.stdout.strip()
+            last_err = (res.stderr or res.stdout).strip()
+            print(f"[Script Retry] model={model} attempt={attempt+1}: {last_err[:180]}", flush=True)
+            time.sleep(12)
+    raise RuntimeError(f"Gemini text generation failed: {last_err}")
+
+
+def extract_json_object(raw: str) -> dict:
+    raw = raw.strip()
+    raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+    raw = re.sub(r"\s*```$", "", raw)
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError(f"No JSON object found in response: {raw[:300]}")
+    return json.loads(raw[start : end + 1])
+
+
+def clean_spoken_thai(text: str) -> str:
+    # Remove markdown formatting that TTS might read aloud; preserve <short pause>
+    text = re.sub(r"[*_`#\[\]()]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def ensure_next_episode() -> dict:
+    queue = json.loads(QUEUE_PATH.read_text(encoding="utf-8"))
+    override_id = os.environ.get("EPISODE_ID", "").strip()
+
+    if override_id:
+        for item in queue:
+            if item["episode_id"].lower() == override_id.lower():
+                return item
+
+    for item in queue:
+        if item.get("status", "pending") == "pending":
+            return item
+
+    # Queue exhausted -> auto-invent a fresh non-repeating episode via Gemini!
+    published = json.loads(LOG_PATH.read_text(encoding="utf-8")) if LOG_PATH.exists() else []
+    used_titles = [p.get("title", "") for p in published] + [q.get("topic", "") for q in queue]
+    next_num = len(queue) + 2
+    ep_id = f"EP.{next_num:02d}"
+
+    prompt = (
+        f"Create ONE brand-new adult Thai Dark Psychology / Behavioral Economics / Persuasion video topic for {ep_id}.\n"
+        f"It must NOT repeat any of these existing topics:\n{json.dumps(used_titles[-30:], ensure_ascii=False)}\n"
+        "Return ONLY valid JSON: {\"topic\": \"...\", \"angle\": \"5 specific named psychological principles + 1 practical defense rule\"}"
+    )
+    raw = call_gemini_text(prompt, "Return ONLY raw valid JSON, no markdown.")
+    invented = extract_json_object(raw)
+    new_entry = {
+        "episode_id": ep_id,
+        "topic": invented["topic"],
+        "angle": invented["angle"],
+        "status": "pending",
+    }
+    queue.append(new_entry)
+    QUEUE_PATH.write_text(json.dumps(queue, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return new_entry
+
+
+def generate_full_script(ep: dict) -> dict:
+    ep_id = ep["episode_id"]
+    topic = ep["topic"]
+    angle = ep["angle"]
+
+    system_prompt = (
+        "You are the lead Thai scriptwriter for the adult Dark Psychology Noir documentary channel "
+        "'รหัสจิตวิทยา - Dark Mind Lab' (target audience: Thai working adults aged 22-45, Netflix/Vox dark documentary style, "
+        "sharp, intelligent, suspenseful, zero childish tone). "
+        "You ALWAYS return ONLY strictly valid JSON with no markdown fences and no commentary."
+    )
+
+    user_prompt = f"""Write a complete 5-minute (~310-340 seconds spoken) Thai Dark Psychology documentary episode for:
+- Episode ID: {ep_id}
+- Topic: {topic}
+- Core Concepts to Cover: {angle}
+
+Requirements:
+1. Exactly 7 chapters:
+   - Chapter 1: Hook (relatable adult scenario + reveal why their brain gets hijacked)
+   - Chapters 2 to 6: 5 distinct psychological tactics / mechanisms (each with a crisp English/Thai concept name, vivid real-life adult Thai example, and research insight)
+   - Chapter 7: Practical Defense Rule + strong CTA asking viewers to comment 1-5, save the video, and follow '@รหัสจิตวิทยา - Dark Mind Lab'
+2. Spoken Thai (`text`) for each chapter:
+   - Natural Bangkok adult documentary narrator style using "คุณ" and polite "ครับ"
+   - 125-155 Thai words per chapter (so all 7 chapters total ~5 minutes of smooth speech!)
+   - Spell out numbers in spoken Thai words inside `text` (e.g., "เจ็ดสิบแปดเปอร์เซ็นต์", "ยี่สิบสี่ชั่วโมง") so TTS reads fluently with zero glitches!
+   - Include 2-3 `<short pause>` tags per chapter at dramatic beats.
+   - NO markdown symbols (`**`, `#`, `*`), NO parentheses, NO brackets inside `text`.
+3. Kinetic subtitles (`captions`): 6 to 8 short punchy Thai subtitle lines per chapter (max 38 characters per line), each as `[full_line, highlight_phrase]` where `highlight_phrase` is an exact substring of `full_line`.
+4. Dynamic infographic labels (`diagram`) for each chapter (short punchy Thai, max 24 chars per label):
+   - Ch1 (`hook_puppet`): {{"badge": "2-4 words"}}
+   - Ch2 (`decoy_bars`): {{"col1_top": "short", "col1_bot": "short", "col2_top": "short", "col2_bot": "short", "col3_top": "short", "col3_bot": "short", "arrow_label": "short", "bar_label": "short stat label", "bar_pct": 78}}
+   - Ch3 (`maze_blueprint`): {{"entry": "จุดเริ่ม", "goal": "เป้าหมายจริง", "lane1": "ด่าน 1: ...", "lane2": "ด่าน 2: ...", "lane3": "ด่าน 3: ...", "footer": "สรุปสั้น 1 บรรทัด"}}
+   - Ch4 (`fomo_oscilloscope`): {{"top_label": "ALERT", "metric_big": "00:04:59", "row1": "short warning 1", "row2": "short warning 2", "cta_btn": "กับดักอารมณ์", "wave_label": "ระดับความเครียด / อะดรีนาลีน"}}
+   - Ch5 (`anchor_meters`): {{"top_tag": "ภาพลวงตา", "strike_val": "ค่าหลอก", "real_val": "ความจริง", "meter1_label": "เหตุผล", "meter1_val": "ลดลง", "meter2_label": "อารมณ์", "meter2_val": "90%", "meter2_pct": 90}}
+   - Ch6 (`split_comparison`): {{"left_title": "ฝั่ง A", "left_mid": "คำสั้น", "left_sub": "ผลกระทบสูง", "right_title": "ฝั่ง B", "right_mid": "คำสั้น", "right_sub": "ไร้สัญญาณเตือน", "stat_label": "ความต่างที่งานวิจัยพบ", "stat_val": "+80%", "stat_pct": 80}}
+   - Ch7 (`defense_shield`): {{"shield_big": "3 วิ", "shield_sub": "DEFENSE", "cta_bar": "กดเซฟไว้เตือนสติ • กดติดตาม @รหัสจิตวิทยา"}}
+
+Return ONLY this exact JSON schema:
+{{
+  "episode_id": "{ep_id}",
+  "youtube_title": "{ep_id}: ... (max 95 chars, compelling Thai click-worthy title)",
+  "youtube_description": "3 short engaging Thai paragraphs + comment question + hashtags",
+  "facebook_caption": "Punchy Thai Facebook Reels/Video caption + comment CTA + 6 hashtags",
+  "tags": ["จิตวิทยา", "จิตวิทยาด้านมืด", "พัฒนาตัวเอง", "รหัสจิตวิทยา", "...3 more topic tags"],
+  "thumbnail": {{
+    "badge": "{ep_id} • DARK PSYCHOLOGY",
+    "line1": "2-4 punchy Thai words",
+    "line2": "2-4 punchy Thai words (red/gold highlight)",
+    "sub": "short subline max 34 chars"
+  }},
+  "chapters": [
+    {{
+      "kicker": "{ep_id} • DARK PSYCHOLOGY",
+      "title": "short Thai chapter headline (max 24 chars)",
+      "title_hl": "exact substring of title to highlight",
+      "sub": "short Thai subheadline (max 38 chars)",
+      "style": "calm, deep, intriguing Netflix documentary narrator",
+      "text": "125-155 spoken Thai words with <short pause>",
+      "captions": [["short line 1", "highlight 1"], ["short line 2", "highlight 2"]],
+      "diagram": {{}}
+    }}
+  ]
+}}"""
+
+    for attempt in range(3):
+        raw = call_gemini_text(user_prompt, system_prompt)
+        try:
+            script = extract_json_object(raw)
+            chapters = script.get("chapters", [])
+            if len(chapters) != 7:
+                raise ValueError(f"Expected 7 chapters, got {len(chapters)}")
+            # Bind deterministic visual archetypes & sanitize speech
+            for idx, (cid, vis, accent, sfx) in enumerate(VISUAL_ARCHETYPES):
+                ch = chapters[idx]
+                ch["id"] = cid
+                ch["visual"] = vis
+                ch["accent"] = accent
+                ch["title_hl_color"] = accent
+                ch["sfx"] = sfx
+                ch["text"] = clean_spoken_thai(ch["text"])
+                if not ch.get("title_hl") or ch["title_hl"] not in ch.get("title", ""):
+                    ch["title_hl"] = ch.get("title", "")[:10]
+                if not ch.get("captions"):
+                    ch["captions"] = [[ch["title"], ch["title_hl"]]]
+                ch.setdefault("diagram", {})
+            script["episode_id"] = ep_id
+            script["youtube_title"] = str(script.get("youtube_title", f"{ep_id}: {topic}"))[:100]
+            return script
+        except Exception as exc:
+            print(f"[Script Validation Retry {attempt+1}] {exc}", flush=True)
+            time.sleep(5)
+
+    raise RuntimeError("Failed to produce valid 7-chapter JSON script after 3 attempts.")
+
+
+def main():
+    ep = ensure_next_episode()
+    print(f"Generating script for {ep['episode_id']}: {ep['topic']}", flush=True)
+    script = generate_full_script(ep)
+    out_path = BUILD_DIR / "episode_script.json"
+    out_path.write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] Saved episode script -> {out_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
