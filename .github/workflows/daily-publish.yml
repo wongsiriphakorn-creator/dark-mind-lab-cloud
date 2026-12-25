@@ -82,15 +82,18 @@ jobs:
       - name: Render Dual 16:9 YouTube + 9:16 Facebook Videos & Thumbnail
         run: python3 src/render_video_and_thumb.py
 
-      - name: Publish 16:9 to YouTube & 9:16 to Facebook Page via Zapier
+      - name: Publish 16:9 Direct to YouTube API (0 Tasks) & 9:16 to Facebook Page (1 Task)
         env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           ZAPIER_WEBHOOK_URL: ${{ secrets.ZAPIER_WEBHOOK_URL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STAGING_REPO: ${{ secrets.STAGING_REPO }}
           STAGING_TOKEN: ${{ secrets.STAGING_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           TARGETS: ${{ github.event.inputs.targets || 'youtube,facebook' }}
-          PUBLISH_SLOT: ${{ github.event.schedule == '45 4 * * *' && '12:00-BKK' || (github.event.schedule == '45 10 * * *' && '18:00-BKK' || 'manual') }}
+          PUBLISH_SLOT: ${{ github.event.schedule == '40 4 * * *' && '12:00-BKK' || (github.event.schedule == '40 10 * * *' && '18:00-BKK' || 'manual') }}
         run: python3 src/publish_cloud.py
 
       - name: Commit updated episode queue & publish log
