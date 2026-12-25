@@ -16,13 +16,16 @@ HEADERS = {
 }
 
 FALLBACK_QUERIES = [
-    "dark city skyline night",
-    "chess pieces strategy",
-    "corporate office glass building",
-    "clock mechanism gears",
-    "smartphone dark screen",
-    "brain neuroscience",
-    "metallic padlock security",
+    "city skyline night",
+    "chess pieces",
+    "office building glass",
+    "clock gears",
+    "smartphone screen",
+    "library books",
+    "padlock security",
+    "modern architecture dark",
+    "financial district night",
+    "corridor shadow",
 ]
 
 
@@ -140,9 +143,15 @@ def main():
             raw = fetch_pexels_photo(query, pexels_key)
         if not raw:
             raw = fetch_wikimedia_photo(query, used_urls)
+        if not raw and len(query.split()) > 1:
+            # Simplify to first 1-2 concrete nouns for much higher Wikimedia hit rate
+            short_q = " ".join(query.split()[:2])
+            raw = fetch_wikimedia_photo(short_q, used_urls)
         if not raw:
             fb_q = FALLBACK_QUERIES[idx % len(FALLBACK_QUERIES)]
             raw = fetch_wikimedia_photo(fb_q, used_urls)
+        if not raw:
+            raw = fetch_wikimedia_photo(FALLBACK_QUERIES[(idx + 5) % len(FALLBACK_QUERIES)], used_urls)
 
         if raw:
             try:

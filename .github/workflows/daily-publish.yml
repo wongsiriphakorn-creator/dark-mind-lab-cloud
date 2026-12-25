@@ -2,10 +2,10 @@ name: Dark Mind Lab — Daily 12:00 & 18:00 Cloud Publisher
 
 on:
   schedule:
-    # 11:45 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 -> publishes ~11:55-12:00 Bangkok
-    - cron: "45 4 * * *"
-    # 17:45 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 -> publishes ~17:55-18:00 Bangkok
-    - cron: "45 10 * * *"
+    # 11:40 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 (~12m) -> publishes ~11:55-12:00 Bangkok
+    - cron: "40 4 * * *"
+    # 17:40 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 (~12m) -> publishes ~17:55-18:00 Bangkok
+    - cron: "40 10 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
