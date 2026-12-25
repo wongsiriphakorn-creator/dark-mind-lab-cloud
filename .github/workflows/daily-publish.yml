@@ -64,6 +64,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_NO_KEYRING: "true"
           EPISODE_ID: ${{ github.event.inputs.episode_id || '' }}
+          DEFAULT_SHOPEE_AFFILIATE_URL: ${{ secrets.DEFAULT_SHOPEE_AFFILIATE_URL }}
+          DEFAULT_LAZADA_AFFILIATE_URL: ${{ secrets.DEFAULT_LAZADA_AFFILIATE_URL }}
         run: python3 src/generate_episode_script.py
 
       - name: Generate Studio Thai Voiceover & Thriller Soundtrack

@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 QUEUE_PATH = ROOT / "episodes_queue.json"
 LOG_PATH = ROOT / "published_log.json"
+AFFILIATE_PATH = ROOT / "affiliate_catalog.json"
 BUILD_DIR = ROOT / "build"
 BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -276,10 +277,57 @@ Return ONLY this exact JSON schema:
     raise RuntimeError("Failed to produce valid 7-chapter JSON script after 3 attempts.")
 
 
+def build_affiliate_block(topic: str, angle: str) -> tuple[str, str]:
+    """Matches episode topic to best-fit Thai psychology/finance book and builds Affiliate CTA block if a real URL is configured."""
+    if not AFFILIATE_PATH.exists():
+        return "", ""
+    catalog = json.loads(AFFILIATE_PATH.read_text(encoding="utf-8"))
+    haystack = f"{topic} {angle}".lower()
+    chosen = catalog.get("default_book", {})
+    for b in catalog.get("books", []):
+        if any(kw.lower() in haystack for kw in b.get("keywords", [])):
+            chosen = b
+            break
+
+    shopee = (chosen.get("shopee_url") or os.environ.get("DEFAULT_SHOPEE_AFFILIATE_URL", "")).strip()
+    lazada = (chosen.get("lazada_url") or os.environ.get("DEFAULT_LAZADA_AFFILIATE_URL", "")).strip()
+    if not shopee and not lazada:
+        return "", ""
+
+    lines = [
+        "",
+        "—",
+        chosen.get("cta_text", "📚 หนังสือแนะนำสำหรับตอนนี้:"),
+        f"📖 {chosen.get('book_title', 'จิตวิทยาสายดาร์ก')}",
+    ]
+    if shopee:
+        lines.append(f"🛒 พิกัด Shopee: {shopee}")
+    if lazada:
+        lines.append(f"🛒 พิกัด Lazada: {lazada}")
+
+    block = "\n".join(lines)
+    comment = (
+        f"📌 สำหรับคนที่อยากศึกษาเรื่องนี้แบบเจาะลึก {chosen.get('cta_text', 'แนะนำหนังสือเล่มนี้ครับ:')}\n"
+        f"📖 {chosen.get('book_title', '')}\n"
+        + (f"🛒 Shopee: {shopee}\n" if shopee else "")
+        + (f"🛒 Lazada: {lazada}\n" if lazada else "")
+        + "เพื่อนๆ เคยเจอข้อไหนในชีวิตจริง คอมเมนต์คุยกันได้เลยครับ 👇"
+    ).strip()
+    return block, comment
+
+
 def main():
     ep = ensure_next_episode()
     print(f"Generating script for {ep['episode_id']}: {ep['topic']}", flush=True)
     script = generate_full_script(ep)
+    aff_block, pinned_comment = build_affiliate_block(ep["topic"], ep["angle"])
+    if aff_block:
+        script["youtube_description"] = script["youtube_description"].rstrip() + "\n" + aff_block
+        script["facebook_caption"] = script["facebook_caption"].rstrip() + "\n" + aff_block
+        script["pinned_comment"] = pinned_comment
+        print("[OK] Attached topic-matched Affiliate book CTA to descriptions & comment", flush=True)
+    else:
+        script["pinned_comment"] = ""
     out_path = BUILD_DIR / "episode_script.json"
     out_path.write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[OK] Saved episode script -> {out_path}", flush=True)

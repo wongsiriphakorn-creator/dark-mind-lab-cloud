@@ -263,6 +263,7 @@ def main():
         "youtube_title": script["youtube_title"],
         "youtube_description": script["youtube_description"],
         "facebook_caption": script["facebook_caption"],
+        "pinned_comment": script.get("pinned_comment", ""),
         "tags": script.get("tags", []),
         "thumbnail": script.get("thumbnail", {}),
         "total_duration": round(cursor, 3),
