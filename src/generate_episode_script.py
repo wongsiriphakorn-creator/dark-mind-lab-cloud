@@ -230,6 +230,7 @@ Return ONLY this exact JSON schema:
       "title": "short Thai chapter headline (max 24 chars)",
       "title_hl": "exact substring of title to highlight",
       "sub": "short Thai subheadline (max 38 chars)",
+      "broll_query": "2-3 English documentary photo keywords (e.g. 'corporate meeting shadow', 'chess board', 'stock market chart', 'smartphone night')",
       "style": "calm, deep, intriguing Netflix documentary narrator",
       "text": "125-155 spoken Thai words with <short pause>",
       "captions": [["short line 1", "highlight 1"], ["short line 2", "highlight 2"]],

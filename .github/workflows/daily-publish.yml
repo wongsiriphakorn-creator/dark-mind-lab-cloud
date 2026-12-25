@@ -2,14 +2,14 @@ name: Dark Mind Lab — Daily 12:00 & 18:00 Cloud Publisher
 
 on:
   schedule:
-    # 11:45 Asia/Bangkok (UTC+7) -> renders ~4 min -> publishes ~11:50-12:00 Bangkok
+    # 11:45 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 -> publishes ~11:55-12:00 Bangkok
     - cron: "45 4 * * *"
-    # 17:45 Asia/Bangkok (UTC+7) -> renders ~4 min -> publishes ~17:50-18:00 Bangkok
+    # 17:45 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 -> publishes ~17:55-18:00 Bangkok
     - cron: "45 10 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run only (render video without publishing to YouTube/Facebook)"
+        description: "Dry run only (render dual 16:9 + 9:16 videos without publishing)"
         required: false
         default: "false"
         type: choice
@@ -37,7 +37,7 @@ concurrency:
 jobs:
   produce-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -72,10 +72,15 @@ jobs:
           GEMINI_NO_KEYRING: "true"
         run: python3 src/generate_audio_and_vo.py
 
-      - name: Render Dark Noir 1080x1920 Video & 1280x720 Thumbnail
+      - name: Fetch Real Documentary B-Roll (Anti-Repetitive YPP Safe)
+        env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: python3 src/fetch_broll.py
+
+      - name: Render Dual 16:9 YouTube + 9:16 Facebook Videos & Thumbnail
         run: python3 src/render_video_and_thumb.py
 
-      - name: Publish to YouTube & Facebook Page via Zapier Cloud
+      - name: Publish 16:9 to YouTube & 9:16 to Facebook Page via Zapier
         env:
           ZAPIER_WEBHOOK_URL: ${{ secrets.ZAPIER_WEBHOOK_URL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

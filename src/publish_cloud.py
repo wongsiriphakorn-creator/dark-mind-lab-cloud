@@ -1,7 +1,6 @@
 import datetime
 import json
 import os
-import sys
 import time
 from pathlib import Path
 import requests
@@ -11,7 +10,8 @@ BUILD_DIR = ROOT / "build"
 QUEUE_PATH = ROOT / "episodes_queue.json"
 LOG_PATH = ROOT / "published_log.json"
 
-VIDEO_PATH = BUILD_DIR / "episode.mp4"
+VIDEO_YT_PATH = BUILD_DIR / "episode_youtube_16x9.mp4"
+VIDEO_FB_PATH = BUILD_DIR / "episode_facebook_9x16.mp4"
 THUMB_PATH = BUILD_DIR / "thumbnail.jpg"
 MANIFEST_PATH = BUILD_DIR / "manifest.json"
 
@@ -29,7 +29,7 @@ def create_temp_release(repo: str, token: str, tag: str) -> dict:
     payload = {
         "tag_name": tag,
         "name": f"Temporary staging transfer ({tag})",
-        "body": "Auto-created for Zapier YouTube+Facebook streaming; auto-deleted after 100s.",
+        "body": "Auto-created for Zapier YouTube (16:9) + Facebook (9:16) streaming; auto-deleted after transfer.",
         "draft": False,
         "prerelease": True,
     }
@@ -43,7 +43,7 @@ def upload_release_asset(upload_url_tmpl: str, token: str, filepath: Path, conte
     headers = gh_headers(token)
     headers["Content-Type"] = content_type
     with open(filepath, "rb") as f:
-        resp = requests.post(upload_url, headers=headers, data=f, timeout=180)
+        resp = requests.post(upload_url, headers=headers, data=f, timeout=240)
     resp.raise_for_status()
     return resp.json()["browser_download_url"]
 
@@ -80,6 +80,7 @@ def mark_published(manifest: dict, slot: str):
             "episode_id": ep_id,
             "title": manifest["youtube_title"],
             "duration_sec": manifest["total_duration"],
+            "formats": ["youtube_16x9", "facebook_9x16"],
             "published_at": datetime.datetime.now(bkk_tz).isoformat(timespec="seconds"),
             "slot": slot,
         }
@@ -98,21 +99,29 @@ def main():
     slot = os.environ.get("PUBLISH_SLOT", "scheduled")
 
     if dry_run:
+        assert VIDEO_YT_PATH.exists() and VIDEO_YT_PATH.stat().st_size > 100000, "Missing 16:9 YouTube video"
+        assert VIDEO_FB_PATH.exists() and VIDEO_FB_PATH.stat().st_size > 100000, "Missing 9:16 Facebook video"
+        assert THUMB_PATH.exists() and THUMB_PATH.stat().st_size > 10000, "Missing 1280x720 thumbnail"
         payload = {
             "episode_id": manifest["episode_id"],
             "title": manifest["youtube_title"],
             "description": manifest["youtube_description"],
             "facebook_description": manifest["facebook_caption"],
             "tags": manifest.get("tags", []),
-            "video_url": "https://example.com/dry-run.mp4",
-            "thumbnail_url": "https://example.com/dry-run.jpg",
+            "youtube_video_url": "https://example.com/dry-run-16x9.mp4",
+            "facebook_video_url": "https://example.com/dry-run-9x16.mp4",
+            "thumbnail_url": "https://example.com/dry-run-thumb.jpg",
             "privacy_status": "public",
             "targets": targets,
             "dry_run": True,
         }
         r = requests.post(webhook_url, json=payload, timeout=30)
         r.raise_for_status()
-        print(f"[DRY RUN OK] Sent dry_run webhook ({r.status_code}): {r.text[:200]}", flush=True)
+        print(
+            f"[DRY RUN OK] Verified 16:9 ({VIDEO_YT_PATH.stat().st_size/1e6:.1f} MB) + "
+            f"9:16 ({VIDEO_FB_PATH.stat().st_size/1e6:.1f} MB) + thumb; webhook ({r.status_code}): {r.text[:160]}",
+            flush=True,
+        )
         return
 
     staging_repo = os.environ.get("STAGING_REPO", "").strip() or os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -126,9 +135,10 @@ def main():
     upload_tmpl = release["upload_url"]
 
     try:
-        video_url = upload_release_asset(upload_tmpl, staging_token, VIDEO_PATH, "video/mp4")
+        yt_url = upload_release_asset(upload_tmpl, staging_token, VIDEO_YT_PATH, "video/mp4")
+        fb_url = upload_release_asset(upload_tmpl, staging_token, VIDEO_FB_PATH, "video/mp4")
         thumb_url = upload_release_asset(upload_tmpl, staging_token, THUMB_PATH, "image/jpeg")
-        print(f"[OK] Staged temporary media assets for Zapier transfer ({tag})", flush=True)
+        print(f"[OK] Staged dual-format 16:9 + 9:16 + thumbnail assets ({tag})", flush=True)
 
         payload = {
             "episode_id": manifest["episode_id"],
@@ -136,7 +146,9 @@ def main():
             "description": manifest["youtube_description"],
             "facebook_description": manifest["facebook_caption"],
             "tags": manifest.get("tags", []),
-            "video_url": video_url,
+            "youtube_video_url": yt_url,
+            "facebook_video_url": fb_url,
+            "video_url": yt_url,
             "thumbnail_url": thumb_url,
             "privacy_status": "public",
             "targets": targets,
@@ -144,11 +156,10 @@ def main():
         }
         r = requests.post(webhook_url, json=payload, timeout=30)
         r.raise_for_status()
-        print(f"[OK] Triggered Zapier Cloud Auto Publisher ({r.status_code}): {r.text[:200]}", flush=True)
+        print(f"[OK] Triggered Zapier Dual-Format Publisher ({r.status_code}): {r.text[:200]}", flush=True)
 
-        # Wait so Zapier finishes downloading the MP4 into YouTube + Facebook Page before deleting temp release
-        wait_sec = int(os.environ.get("CLEANUP_WAIT_SECONDS", "105"))
-        print(f"Waiting {wait_sec}s for Zapier YouTube+Facebook transfer before cleanup...", flush=True)
+        wait_sec = int(os.environ.get("CLEANUP_WAIT_SECONDS", "120"))
+        print(f"Waiting {wait_sec}s for Zapier YouTube (16:9) + Facebook (9:16) transfer before cleanup...", flush=True)
         time.sleep(wait_sec)
         mark_published(manifest, slot)
     finally:
