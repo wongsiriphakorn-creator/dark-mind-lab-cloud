@@ -1,58 +1,58 @@
 {
   "default_book": {
     "category": "dark_psychology",
-    "book_title": "จิตวิทยาสายดาร์ก (Dark Psychology)",
+    "book_title": "จิตวิทยาสายดาร์ก (Dr. Hiro / สำนักพิมพ์วีเลิร์น WeLearn)",
     "cta_text": "📚 อยากรู้ทันเกมจิตวิทยาแบบเจาะลึกทุกกลยุทธ์ แนะนำหนังสือเล่มนี้เลยครับ:",
-    "shopee_url": "",
+    "shopee_url": "https://s.shopee.co.th/Lpr1QUCJ3",
     "lazada_url": ""
   },
   "books": [
     {
       "category": "money_finance",
-      "keywords": ["เงิน", "จน", "รวย", "หนี้", "บัตรเครดิต", "ผ่อน", "ราคา", "ซื้อ", "ช้อป", "ห้าง", "แบรนด์หรู", "ของฟรี"],
-      "book_title": "จิตวิทยาว่าด้วยเงิน (The Psychology of Money)",
+      "keywords": ["เงิน", "จน", "รวย", "หนี้", "บัตรเครดิต", "ผ่อน", "ราคา", "ซื้อ", "ช้อป", "ห้าง", "แบรนด์หรู", "ของฟรี", "ร้านอาหาร"],
+      "book_title": "The Psychology of Money : จิตวิทยาว่าด้วยเงิน (SE-ED)",
       "cta_text": "📚 หนังสือที่เปลี่ยนวิธีคิดเรื่องเงินและทำลายกับดักการตลาดได้ดีที่สุด:",
-      "shopee_url": "",
+      "shopee_url": "https://s.shopee.co.th/7pvrxGMV8P",
       "lazada_url": ""
     },
     {
       "category": "workplace_power",
-      "keywords": ["ที่ทำงาน", "หัวหน้า", "อำนาจ", "ควบคุม", "ออฟฟิศ", "เป็นพิษ", "Narcissist"],
-      "book_title": "กฎ 48 ข้อแห่งอำนาจ (The 48 Laws of Power)",
+      "keywords": ["ที่ทำงาน", "หัวหน้า", "อำนาจ", "ควบคุม", "ออฟฟิศ", "เป็นพิษ", "Narcissist", "ผู้นำ"],
+      "book_title": "อำนาจภาวะผู้นำ & จิตวิทยาการบริหารคน (435 หน้า)",
       "cta_text": "📚 คัมภีร์อ่านเกมอำนาจและป้องกันคนเจ้าเล่ห์ในที่ทำงาน:",
-      "shopee_url": "",
+      "shopee_url": "https://s.shopee.co.th/1qeeoHYIfC",
       "lazada_url": ""
     },
     {
       "category": "negotiation_persuasion",
       "keywords": ["ต่อรอง", "โน้มน้าว", "คำพูด", "ตกลง", "เจรจา"],
-      "book_title": "ศิลปะการเจรจาต่อรองแบบ FBI (Never Split the Difference)",
-      "cta_text": "📚 หนังสือเทคนิคต่อรองระดับโลกจากอดีตนักเจรจาตัวประกัน FBI:",
-      "shopee_url": "",
+      "book_title": "ศิลปะการเจรจาต่อรอง The Art of Negotiation (นายอินทร์)",
+      "cta_text": "📚 หนังสือเทคนิคต่อรองระดับโลกที่ทำให้คุณไม่เสียเปรียบในการเจรจา:",
+      "shopee_url": "https://s.shopee.co.th/5Av6mRKwMW",
       "lazada_url": ""
     },
     {
       "category": "body_language_lies",
-      "keywords": ["ภาษากาย", "โกหก", "อ่านใจ", "60 วินาที", "จับเท็จ"],
-      "book_title": "อ่านคนออก บอกคนได้ ใช้คนเป็น (What Every Body is Saying)",
-      "cta_text": "📚 คู่มืออ่านภาษากายและจับพิรุธจากอดีตเจ้าหน้าที่ FBI:",
-      "shopee_url": "",
+      "keywords": ["ภาษากาย", "โกหก", "อ่านใจ", "60 วินาที", "จับเท็จ", "มิจฉาชีพ"],
+      "book_title": "ภาษากายไม่เคยโกหก เทคนิคอ่านจิตอ่านใจแบบ FBI (นายอินทร์)",
+      "cta_text": "📚 คู่มืออ่านภาษากายและจับพิรุธคนตรงหน้าแบบนักสืบ FBI:",
+      "shopee_url": "https://s.shopee.co.th/2BHVCyMDCa",
       "lazada_url": ""
     },
     {
       "category": "relationship_attraction",
       "keywords": ["ความรัก", "ความสัมพันธ์", "วิ่งตาม", "หน้าตาดี", "Halo"],
-      "book_title": "จิตวิทยาความสัมพันธ์ & ศิลปะแห่งการดึงดูด",
+      "book_title": "จิตวิทยาความสัมพันธ์ (นายอินทร์)",
       "cta_text": "📚 หนังสือถอดรหัสความสัมพันธ์ที่จะทำให้คุณไม่เสียเปรียบในเกมความรัก:",
-      "shopee_url": "",
+      "shopee_url": "https://s.shopee.co.th/3qPjC4bGQS",
       "lazada_url": ""
     },
     {
       "category": "habits_dopamine",
-      "keywords": ["สมาธิ", "โซเชียล", "ผัดวัน", "ลืม", "อารมณ์", "ข่าวร้าย", "ความกลัว"],
-      "book_title": "Atomic Habits เพราะชีวิตดีได้กว่าที่เป็น",
+      "keywords": ["สมาธิ", "โซเชียล", "ผัดวัน", "ลืม", "อารมณ์", "ข่าวร้าย", "ความกลัว", "นิสัย"],
+      "book_title": "Atomic Habits เพราะชีวิตดีได้กว่าที่เป็น (SE-ED)",
       "cta_text": "📚 หนังสือสร้างระบบนิสัยและดึงสมาธิกลับมาคุมชีวิตตัวเอง:",
-      "shopee_url": "",
+      "shopee_url": "https://s.shopee.co.th/3VmsnTdEFo",
       "lazada_url": ""
     }
   ]
