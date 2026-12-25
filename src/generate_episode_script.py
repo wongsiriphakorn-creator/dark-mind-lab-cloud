@@ -1,5 +1,7 @@
+import difflib
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -84,41 +86,91 @@ def clean_spoken_thai(text: str) -> str:
     return text
 
 
+SUBDOMAINS = [
+    "Behavioral Economics & Money Traps",
+    "Workplace Politics & Office Manipulation",
+    "Negotiation & High-Stakes Persuasion",
+    "Body Language, Micro-expressions & Lie Detection",
+    "Relationship Psychology & Attachment Dynamics",
+    "Social Engineering, Scams & Digital Influence",
+    "Cognitive Biases & Decision Science",
+    "Power Dynamics, Status & Leadership Psychology",
+    "Habit Loops, Dopamine & Attention Hijacking",
+    "Marketing, Pricing & Consumer Mind Control",
+]
+
+
+def normalize_text(s: str) -> str:
+    return re.sub(r"[\s\W_]+", "", str(s or "").lower())
+
+
+def is_too_similar(candidate: str, existing_list: list[str]) -> bool:
+    cand_norm = normalize_text(candidate)
+    if not cand_norm:
+        return True
+    for ex in existing_list:
+        ex_norm = normalize_text(ex)
+        if not ex_norm:
+            continue
+        if cand_norm == ex_norm or cand_norm in ex_norm or ex_norm in cand_norm:
+            return True
+        if difflib.SequenceMatcher(None, cand_norm, ex_norm).ratio() >= 0.58:
+            return True
+    return False
+
+
 def ensure_next_episode() -> dict:
     queue = json.loads(QUEUE_PATH.read_text(encoding="utf-8"))
-    override_id = os.environ.get("EPISODE_ID", "").strip()
+    published = json.loads(LOG_PATH.read_text(encoding="utf-8")) if LOG_PATH.exists() else []
+    published_ids = {str(p.get("episode_id", "")).lower() for p in published}
+    all_used_topics = [p.get("title", "") for p in published] + [q.get("topic", "") for q in queue]
 
+    override_id = os.environ.get("EPISODE_ID", "").strip()
     if override_id:
         for item in queue:
             if item["episode_id"].lower() == override_id.lower():
                 return item
 
     for item in queue:
-        if item.get("status", "pending") == "pending":
+        if item.get("status", "pending") == "pending" and item["episode_id"].lower() not in published_ids:
             return item
 
-    # Queue exhausted -> auto-invent a fresh non-repeating episode via Gemini!
-    published = json.loads(LOG_PATH.read_text(encoding="utf-8")) if LOG_PATH.exists() else []
-    used_titles = [p.get("title", "") for p in published] + [q.get("topic", "") for q in queue]
-    next_num = len(queue) + 2
+    # Queue exhausted -> auto-invent a 100% unique, non-repeating episode via Gemini!
+    max_ep_num = 1
+    for item in queue + published:
+        m = re.search(r"(\d+)", str(item.get("episode_id", "")))
+        if m:
+            max_ep_num = max(max_ep_num, int(m.group(1)))
+    next_num = max_ep_num + 1
     ep_id = f"EP.{next_num:02d}"
+    domain = SUBDOMAINS[next_num % len(SUBDOMAINS)]
 
-    prompt = (
-        f"Create ONE brand-new adult Thai Dark Psychology / Behavioral Economics / Persuasion video topic for {ep_id}.\n"
-        f"It must NOT repeat any of these existing topics:\n{json.dumps(used_titles[-30:], ensure_ascii=False)}\n"
-        "Return ONLY valid JSON: {\"topic\": \"...\", \"angle\": \"5 specific named psychological principles + 1 practical defense rule\"}"
-    )
-    raw = call_gemini_text(prompt, "Return ONLY raw valid JSON, no markdown.")
-    invented = extract_json_object(raw)
-    new_entry = {
-        "episode_id": ep_id,
-        "topic": invented["topic"],
-        "angle": invented["angle"],
-        "status": "pending",
-    }
-    queue.append(new_entry)
-    QUEUE_PATH.write_text(json.dumps(queue, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return new_entry
+    for attempt in range(5):
+        prompt = (
+            f"Create ONE 100% ORIGINAL adult Thai Dark Psychology / Behavioral Economics video topic for {ep_id}.\n"
+            f"Target Sub-domain: {domain}\n"
+            f"STRICT RULE: It MUST be completely different in topic, angle, and title from EVERY single past episode below:\n"
+            f"{json.dumps(all_used_topics, ensure_ascii=False)}\n"
+            "Return ONLY valid JSON: {\"topic\": \"...\", \"angle\": \"5 distinct named psychological principles + 1 practical defense rule\"}"
+        )
+        raw = call_gemini_text(prompt, "Return ONLY raw valid JSON, no markdown.")
+        invented = extract_json_object(raw)
+        cand_topic = str(invented.get("topic", "")).strip()
+        if not is_too_similar(cand_topic, all_used_topics):
+            new_entry = {
+                "episode_id": ep_id,
+                "topic": cand_topic,
+                "angle": str(invented.get("angle", "")).strip(),
+                "status": "pending",
+            }
+            queue.append(new_entry)
+            QUEUE_PATH.write_text(json.dumps(queue, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"[Unique Topic Verified] {ep_id}: {cand_topic}", flush=True)
+            return new_entry
+        print(f"[Dedup Retry {attempt+1}] Rejected too-similar topic: {cand_topic}", flush=True)
+        domain = SUBDOMAINS[(next_num + attempt + 1) % len(SUBDOMAINS)]
+
+    raise RuntimeError("Could not invent a sufficiently unique non-repeating topic after 5 attempts.")
 
 
 def generate_full_script(ep: dict) -> dict:
@@ -193,6 +245,12 @@ Return ONLY this exact JSON schema:
             chapters = script.get("chapters", [])
             if len(chapters) != 7:
                 raise ValueError(f"Expected 7 chapters, got {len(chapters)}")
+            # Deterministic per-episode visual theme & music key variation (zero repetition!)
+            ep_num_m = re.search(r"(\d+)", ep_id)
+            ep_num = int(ep_num_m.group(1)) if ep_num_m else 2
+            script["theme_index"] = ep_num % 4
+            script["music_key_index"] = ep_num % 4
+
             # Bind deterministic visual archetypes & sanitize speech
             for idx, (cid, vis, accent, sfx) in enumerate(VISUAL_ARCHETYPES):
                 ch = chapters[idx]

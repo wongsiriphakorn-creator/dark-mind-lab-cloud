@@ -44,14 +44,24 @@ def ease_out_cubic(u: float) -> float:
     return 1.0 - (1.0 - u) ** 3
 
 
-def make_chapter_backdrop(visual: str) -> Image.Image:
-    im = Image.new("RGBA", (W, H), (9, 12, 20, 255))
+THEMES = [
+    {"bg_top": (18, 24, 38), "bg_edge": (8, 10, 18)},   # 0: Obsidian Navy Noir
+    {"bg_top": (26, 16, 26), "bg_edge": (11, 8, 14)},   # 1: Blood Velvet Noir
+    {"bg_top": (14, 28, 34), "bg_edge": (7, 12, 16)},   # 2: Deep Midnight Cyan Noir
+    {"bg_top": (24, 22, 16), "bg_edge": (10, 10, 8)},   # 3: Dark Gold Graphite Noir
+]
+
+
+def make_chapter_backdrop(visual: str, theme_index: int = 0) -> Image.Image:
+    th = THEMES[theme_index % len(THEMES)]
+    t0, e0 = th["bg_top"], th["bg_edge"]
+    im = Image.new("RGBA", (W, H), (*e0, 255))
     d = ImageDraw.Draw(im)
     for y in range(0, H, 4):
         u = abs(y - 940) / 980.0
-        r = int(18 - 10 * u)
-        g = int(24 - 14 * u)
-        b = int(38 - 20 * u)
+        r = int(t0[0] + (e0[0] - t0[0]) * u)
+        g = int(t0[1] + (e0[1] - t0[1]) * u)
+        b = int(t0[2] + (e0[2] - t0[2]) * u)
         d.rectangle([(0, y), (W, y + 4)], fill=(r, g, b, 255))
 
     grid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -369,13 +379,13 @@ ANIM_DISPATCH = {
 }
 
 
-def render_chapter(ch: dict) -> str:
+def render_chapter(ch: dict, theme_index: int = 0) -> str:
     cid = ch["id"]
     out_mp4 = BUILD_DIR / f"{cid}_raw.mp4"
     dur = ch["duration"]
     frames = int(round(dur * FPS))
     vis = ch.get("visual", "hook_puppet")
-    backdrop = make_chapter_backdrop(vis)
+    backdrop = make_chapter_backdrop(vis, theme_index)
     anim_fn = ANIM_DISPATCH.get(vis, anim_hook_puppet)
     diag = ch.get("diagram", {}) or {}
 
@@ -650,9 +660,10 @@ def main():
     workers = min(4, max(2, os.cpu_count() or 2))
     print(f"Rendering {len(manifest['chapters'])} Dark Noir chapters ({workers} workers)...", flush=True)
 
+    theme_index = int(manifest.get("theme_index", 0) or 0)
     clip_map = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
-        futs = {ex.submit(render_chapter, ch): ch["id"] for ch in manifest["chapters"]}
+        futs = {ex.submit(render_chapter, ch, theme_index): ch["id"] for ch in manifest["chapters"]}
         for fut in concurrent.futures.as_completed(futs):
             cid = futs[fut]
             clip_map[cid] = fut.result()

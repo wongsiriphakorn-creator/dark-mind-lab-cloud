@@ -37,18 +37,22 @@ def write_wav(path: Path, L: list[float], R: list[float]):
         wf.writeframes(buf)
 
 
-def generate_dark_score_and_sfx():
-    """Original royalty-free 48s Dark Noir thriller score + 3 cinematic SFX."""
+def generate_dark_score_and_sfx(key_index: int = 0):
+    """Original royalty-free 48s Dark Noir thriller score in 4 selectable minor keys + 3 cinematic SFX."""
     dur = 48.0
     n = int(dur * SR)
     L = [0.0] * n
     R = [0.0] * n
-    chords = [
+    # Rotate pitch ratio across 4 distinct cinematic minor keys (Cm, Dm, Am, F#m) so every episode sounds fresh!
+    pitch_mult = [1.0, 1.12246, 0.84090, 0.70711][key_index % 4]
+    tick_step = [0.75, 0.714, 0.789, 0.732][key_index % 4]
+    base_chords = [
         (65.41, 98.00, 155.56),
         (51.91, 103.83, 155.56),
         (58.27, 87.31, 138.59),
         (49.00, 98.00, 146.83),
     ]
+    chords = [(r * pitch_mult, f * pitch_mult, t * pitch_mult) for (r, f, t) in base_chords]
     for i in range(n):
         t = i / SR
         c_idx = int(t // 12.0) % len(chords)
@@ -63,8 +67,8 @@ def generate_dark_score_and_sfx():
         L[i] = (sub + mid + pad_l) * swell
         R[i] = (sub + mid + pad_r) * swell
 
-    rng = random.Random(2026)
-    step = 0.75
+    rng = random.Random(2026 + key_index * 17)
+    step = tick_step
     for k in range(int(dur / step)):
         pos = int(k * step * SR)
         tlen = min(int(0.032 * SR), n - pos)
@@ -75,12 +79,13 @@ def generate_dark_score_and_sfx():
             L[pos + j] += s * (1.1 if k % 2 == 0 else 0.85)
             R[pos + j] += s * (0.85 if k % 2 == 0 else 1.1)
 
-    motif = [
+    base_motif = [
         (0.75, 261.63), (3.75, 311.13), (6.75, 392.00), (9.75, 293.66),
         (12.75, 207.65), (15.75, 261.63), (18.75, 311.13), (21.75, 293.66),
         (24.75, 261.63), (27.75, 349.23), (30.75, 311.13), (33.75, 261.63),
         (36.75, 246.94), (39.75, 293.66), (42.75, 392.00), (45.75, 246.94),
     ]
+    motif = [(st, f * pitch_mult) for (st, f) in base_motif]
     for st, f in motif:
         pos = int(st * SR)
         plen = min(int(3.0 * SR), n - pos)
@@ -165,8 +170,8 @@ def synthesize_edge_fallback(text: str, out_wav: Path):
 
 
 def main():
-    generate_dark_score_and_sfx()
     script = json.loads((BUILD_DIR / "episode_script.json").read_text(encoding="utf-8"))
+    generate_dark_score_and_sfx(int(script.get("music_key_index", 0) or 0))
     chapters = script["chapters"]
 
     env = os.environ.copy()
@@ -253,6 +258,8 @@ def main():
 
     manifest = {
         "episode_id": script["episode_id"],
+        "theme_index": int(script.get("theme_index", 0) or 0),
+        "music_key_index": int(script.get("music_key_index", 0) or 0),
         "youtube_title": script["youtube_title"],
         "youtube_description": script["youtube_description"],
         "facebook_caption": script["facebook_caption"],
