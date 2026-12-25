@@ -1,0 +1,89 @@
+name: Dark Mind Lab — Mission Reels 2027 (3 Short Reels/Day -> Drive + Email)
+
+on:
+  schedule:
+    # Auto-starts Jan 1, 2027 (dormant before 2027-01-01 Asia/Bangkok!)
+    # 08:50 Asia/Bangkok -> Email alert ready ~09:00
+    - cron: "50 1 * * *"
+    # 14:50 Asia/Bangkok -> Email alert ready ~15:00
+    - cron: "50 7 * * *"
+    # 20:20 Asia/Bangkok -> Email alert ready ~20:30
+    - cron: "20 13 * * *"
+  workflow_dispatch:
+    inputs:
+      force_run:
+        description: "Bypass Jan 1, 2027 date gate (for testing before Jan 1)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      dry_run:
+        description: "Dry run only (render 60s Mission Reel without saving to Drive or emailing)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      slot:
+        description: "Slot label (09:00 / 15:00 / 20:30)"
+        required: false
+        default: "09:00"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dark-mind-lab-mission-reels
+  cancel-in-progress: false
+
+jobs:
+  build-mission-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libass9 fontconfig
+          pip install --quiet -r requirements.txt
+
+      - name: Install official gemini-api CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - name: Build 45-60s Mission Reel & Notify via Drive + Email
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_NO_KEYRING: "true"
+          MISSION_REEL_WEBHOOK_URL: ${{ secrets.MISSION_REEL_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_RUN: ${{ github.event.inputs.force_run || 'false' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          REEL_SLOT: ${{ github.event.schedule == '50 1 * * *' && '09:00' || (github.event.schedule == '50 7 * * *' && '15:00' || (github.event.schedule == '20 13 * * *' && '20:30' || github.event.inputs.slot || 'manual')) }}
+        run: python3 src/mission_reel_factory.py
+
+      - name: Commit updated Mission Reel history log
+        if: ${{ (github.event.inputs.dry_run || 'false') != 'true' }}
+        run: |
+          git config user.name "Dark Mind Lab Bot"
+          git config user.email "bot@darkmindlab.local"
+          git add mission_reels_log.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: log Mission Reel generated [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi
