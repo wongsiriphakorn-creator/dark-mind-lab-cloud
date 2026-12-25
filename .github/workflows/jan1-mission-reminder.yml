@@ -1,0 +1,55 @@
+name: Dark Mind Lab — Jan 1 2027 Mission Registration Reminder
+
+on:
+  schedule:
+    # 08:30 Asia/Bangkok on Jan 1 (UTC 01:30 on Jan 1)
+    - cron: "30 1 1 1 *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run only (skip sending real email)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+jobs:
+  send-jan1-reminder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Send Jan 1 Shopee Mission Registration Email Alert
+        env:
+          MISSION_REEL_WEBHOOK_URL: ${{ secrets.MISSION_REEL_WEBHOOK_URL }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import datetime, os, urllib.request, json
+
+          bkk = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
+          dry = os.environ.get("DRY_RUN", "false").lower() == "true"
+          event = os.environ.get("EVENT_NAME", "")
+
+          if event == "schedule" and bkk.year < 2027:
+            print(f"[SKIP] Scheduled run before 2027 ({bkk.isoformat()})")
+            raise SystemExit(0)
+
+          url = os.environ["MISSION_REEL_WEBHOOK_URL"].strip()
+          payload = {
+            "mode": "jan1_reminder",
+            "month_label": bkk.strftime("%m/%Y"),
+            "dry_run": dry,
+          }
+          req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+            print(f"[OK] Jan 1 reminder webhook ({resp.status}): {resp.read().decode()[:200]}")
+          PY
