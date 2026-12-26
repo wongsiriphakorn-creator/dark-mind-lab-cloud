@@ -18,5 +18,17 @@
     "published_at": "2026-12-26T18:30:28+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=29F7A9uRJFQ"
+  },
+  {
+    "episode_id": "EP.03",
+    "title": "EP.03: ทำไมคนฉลาดถึงมักติดกับดักความจน? เปิดโปง 5 อคติทางจิตวิทยาที่ดูดเงินคุณเงียบๆ",
+    "duration_sec": 448.85,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-26T23:48:39+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=GvXP8airBCc"
   }
 ]
