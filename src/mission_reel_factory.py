@@ -27,8 +27,7 @@ FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffpro
 
 sys.path.insert(0, str(ROOT / "src"))
 from fetch_broll import (  # noqa: E402
-    CINEMA_VIDEO_QUERIES,
-    fetch_cinema_video_clips,
+    fetch_scene_aligned_clips,
     fetch_wikimedia_photo,
     grade_dark_noir,
 )
@@ -156,12 +155,17 @@ Requirements for Viral Minimalist Cinema + Shopee Facebook Reels Mission complia
    - End with a natural, non-salesy CTA pointing to the Shopee product tag below (e.g., "ใครอยากอ่านแนวคิดเต็มๆ จากเล่มนี้ ลองกดดูหนังสือที่ผมปักแท็กไว้ด้านล่างได้เลยครับ เปลี่ยนมุมมองชีวิตได้จริง").
 3. 10-14 short, natural single-line Thai subtitle phrases (`captions`) — max 26 chars each, crisp conversational beats (just like minimalist viral mindset Reels!).
 4. `facebook_caption`: 1-2 reflective Thai lines + 4 Thai hashtags (NO external URLs from Lazada/TikTok/other apps — strictly clean for Facebook Reels Mission!).
-5. `broll_queries`: array of 4 short 2-3 word English moody live-action cinema video search phrases (e.g. ["subway train night", "city crosswalk evening", "person looking city night", "coffee shop dark"]).
+5. `scene_queries`: ORDERED array of 4 concrete, filmable 2-3 word English stock-video queries strictly matching the 4 chronological quarters of THIS exact script:
+   - Index 0 (0-12s Hook): exact visual of the hook scenario you just wrote
+   - Index 1 (12-25s Real-life Problem): exact visual of the problem/situation described
+   - Index 2 (25-38s Psychological Insight): exact visual of the key insight/turning point
+   - Index 3 (38-52s Book Recommendation CTA): cinematic reading/book visual (e.g. "open book desk", "reading book coffee", "turning book pages") so viewers see a real book right as you recommend the Shopee book!
+   NEVER use unrelated random city/subway scenes unless the script actually talks about them!
 
 Return ONLY this JSON:
 {{
   "title": "short catchy Thai Reel headline (max 44 chars)",
-  "broll_queries": ["query 1", "query 2", "query 3", "query 4"],
+  "scene_queries": ["shot 1 matching hook", "shot 2 matching problem", "shot 3 matching insight", "open book desk"],
   "speech": "115-145 spoken Thai words with <short pause>",
   "captions": ["short phrase 1", "short phrase 2", "short phrase 3"],
   "facebook_caption": "1-2 reflective Thai lines + 4 hashtags"
@@ -437,20 +441,22 @@ def main():
 
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
-    q_list = list(script.get("broll_queries") or [])
-    if not q_list and script.get("broll_query"):
-        q_list.append(script["broll_query"])
-    q_list.extend(CINEMA_VIDEO_QUERIES[(reel_num * 3) % len(CINEMA_VIDEO_QUERIES) : (reel_num * 3) % len(CINEMA_VIDEO_QUERIES) + 3])
+    scene_qs = [str(q).strip() for q in (script.get("scene_queries") or script.get("broll_queries") or []) if str(q).strip()]
+    if len(scene_qs) < 3:
+        scene_qs = [book["category"].replace("_", " "), "person thinking window", "writing notebook desk"]
+    # Ensure final shot (Book CTA) visually matches reading/books if not already
+    if len(scene_qs) < 4:
+        scene_qs.append("reading book coffee")
+    scene_qs = scene_qs[:4]
 
-    video_clips = fetch_cinema_video_clips(
-        queries=q_list,
-        needed_count=4,
+    video_clips = fetch_scene_aligned_clips(
+        scene_queries=scene_qs,
+        category=book["category"],
         out_dir=CLIPS_DIR,
         prefix=reel_id.replace(".", ""),
         used_ids=set(),
         pixabay_key=pixabay_key,
         pexels_key=pexels_key,
-        seed=reel_num * 31,
     )
 
     fallback_photo = None

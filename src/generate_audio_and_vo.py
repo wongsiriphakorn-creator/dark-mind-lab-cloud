@@ -258,6 +258,7 @@ def main():
 
     manifest = {
         "episode_id": script["episode_id"],
+        "topic_category": script.get("topic_category", "psychology"),
         "theme_index": int(script.get("theme_index", 0) or 0),
         "music_key_index": int(script.get("music_key_index", 0) or 0),
         "youtube_title": script["youtube_title"],

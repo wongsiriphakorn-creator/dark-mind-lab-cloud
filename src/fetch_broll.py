@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import shutil
 import subprocess
 import time
 from io import BytesIO
 from pathlib import Path
 import requests
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageEnhance
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = ROOT / "build"
@@ -20,42 +19,141 @@ FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 
 HEADERS = {
-    "User-Agent": "DarkMindLabCinemaBot/2.0 (https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud)"
+    "User-Agent": "DarkMindLabCinemaBot/3.0 (https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud)"
 }
 
-# Curated moody late-night urban / introspective / psychology cinema video search terms
-# Matches the exact viral real-footage aesthetic (subway, night street, skyline, crosswalk, lone thinker, office, rain)
-CINEMA_VIDEO_QUERIES = [
-    "city night street",
-    "subway train station",
-    "walking alone night",
-    "city skyline night",
-    "pedestrians crosswalk city",
-    "person looking city night",
-    "rain window night",
-    "office desk night",
-    "coffee shop dark",
-    "thinking alone window",
-    "driving night city lights",
-    "silhouette twilight river",
-    "chess dark",
-    "library books dark",
-    "business meeting office",
-    "urban evening street",
-    "lonely street lights",
-    "clock ticking dark",
-    "smartphone night dark",
-    "financial district skyline",
-]
+# Topic-aligned fallback video pools (ONLY used if an exact beat query returns 0 hits — keeps video 100% on-topic!)
+CATEGORY_FALLBACKS: dict[str, list[str]] = {
+    "money": [
+        "counting money cash",
+        "credit card shopping",
+        "stock market chart",
+        "business finance desk",
+        "shopping mall people",
+        "wallet coins money",
+    ],
+    "money_finance": [
+        "counting money cash",
+        "credit card shopping",
+        "stock market chart",
+        "business finance desk",
+        "coins saving money",
+        "reading book desk",
+    ],
+    "workplace": [
+        "office meeting business",
+        "stressed worker laptop",
+        "office desk night",
+        "coworkers talking office",
+        "businessman walking city",
+        "typing laptop dark",
+    ],
+    "workplace_power": [
+        "office meeting business",
+        "stressed worker laptop",
+        "businessman office window",
+        "coworkers talking office",
+        "typing laptop night",
+        "reading book desk",
+    ],
+    "relationship": [
+        "couple talking cafe",
+        "lonely person window",
+        "person looking smartphone night",
+        "walking alone evening",
+        "coffee cup table",
+        "couple silhouette sunset",
+    ],
+    "relationship_attraction": [
+        "couple talking cafe",
+        "couple walking evening",
+        "person looking smartphone night",
+        "coffee shop conversation",
+        "lonely person window",
+        "reading book coffee",
+    ],
+    "negotiation": [
+        "business handshake meeting",
+        "two people talking office",
+        "chess game pieces",
+        "contract signing pen",
+        "coffee meeting talking",
+        "thinking person office",
+    ],
+    "negotiation_persuasion": [
+        "business handshake meeting",
+        "two people talking office",
+        "chess game pieces",
+        "contract signing pen",
+        "reading book desk",
+        "coffee meeting talking",
+    ],
+    "body_language": [
+        "eyes closeup portrait",
+        "face expression portrait",
+        "two people talking",
+        "hands gesture talking",
+        "person thinking portrait",
+        "meeting conversation",
+    ],
+    "body_language_lies": [
+        "eyes closeup portrait",
+        "face expression dark",
+        "two people talking",
+        "hands gesture talking",
+        "reading book desk",
+        "person thinking portrait",
+    ],
+    "habits": [
+        "smartphone scrolling night",
+        "person waking up morning",
+        "working desk focus",
+        "clock time ticking",
+        "writing notebook pen",
+        "running morning city",
+    ],
+    "habits_dopamine": [
+        "smartphone scrolling night",
+        "writing notebook pen",
+        "clock time ticking",
+        "working desk focus",
+        "reading book coffee",
+        "person waking up morning",
+    ],
+    "marketing": [
+        "shopping mall crowd",
+        "supermarket aisle shopping",
+        "online shopping phone",
+        "store window lights",
+        "credit card payment",
+        "coffee shop customer",
+    ],
+    "psychology": [
+        "person thinking window",
+        "chess game dark",
+        "eyes portrait shadow",
+        "writing notebook desk",
+        "walking alone city night",
+        "open book coffee",
+    ],
+    "dark_psychology": [
+        "chess game dark",
+        "person thinking window",
+        "eyes portrait shadow",
+        "two people talking dark",
+        "open book desk",
+        "walking alone night",
+    ],
+}
+
+CINEMA_VIDEO_QUERIES = CATEGORY_FALLBACKS["psychology"]
 
 FALLBACK_PHOTO_QUERIES = [
-    "city skyline night",
     "chess pieces",
     "office building glass",
-    "clock gears",
     "library books",
-    "modern architecture dark",
-    "financial district night",
+    "clock gears",
+    "city skyline night",
 ]
 
 
@@ -76,9 +174,8 @@ def probe_duration(video_path: Path) -> float:
 
 
 def pick_best_pixabay_video_url(hit: dict) -> tuple[str, int, int] | None:
-    """Selects a landscape HD/720p-1080p MP4 stream from a Pixabay video hit (fast download & crisp quality)."""
+    """Selects a landscape HD/720p-1080p MP4 stream from a Pixabay video hit."""
     vids = hit.get("videos") or {}
-    # Prefer medium (usually 1280x720 or 1920x1080 ~3-8 MB) then large (1920x1080) then small
     for tier in ("medium", "large", "small"):
         info = vids.get(tier) or {}
         url = str(info.get("url") or "").strip()
@@ -96,7 +193,7 @@ def pick_best_pixabay_video_url(hit: dict) -> tuple[str, int, int] | None:
     return None
 
 
-def search_pixabay_videos(query: str, api_key: str, per_page: int = 18) -> list[dict]:
+def search_pixabay_videos(query: str, api_key: str, per_page: int = 12) -> list[dict]:
     if not api_key:
         return []
     try:
@@ -122,7 +219,7 @@ def search_pixabay_videos(query: str, api_key: str, per_page: int = 18) -> list[
         return []
 
 
-def fetch_pexels_videos(query: str, api_key: str, per_page: int = 12) -> list[dict]:
+def fetch_pexels_videos(query: str, api_key: str, per_page: int = 10) -> list[dict]:
     if not api_key:
         return []
     try:
@@ -137,7 +234,7 @@ def fetch_pexels_videos(query: str, api_key: str, per_page: int = 12) -> list[di
         out = []
         for v in r.json().get("videos") or []:
             dur = int(v.get("duration") or 0)
-            if dur < 5:
+            if dur < 4:
                 continue
             files = sorted(
                 [f for f in (v.get("video_files") or []) if (f.get("width") or 0) >= 960 and (f.get("width") or 0) > (f.get("height") or 0)],
@@ -145,16 +242,9 @@ def fetch_pexels_videos(query: str, api_key: str, per_page: int = 12) -> list[di
             )
             if files:
                 f0 = files[0]
-                out.append({
-                    "id": f"pexels_{v['id']}",
-                    "duration": dur,
-                    "dl_url": f0["link"],
-                    "w": f0.get("width", 1280),
-                    "h": f0.get("height", 720),
-                })
+                out.append({"id": f"pexels_{v['id']}", "duration": dur, "dl_url": f0["link"]})
         return out
-    except Exception as exc:
-        print(f"  [Pexels video error] {query}: {exc}", flush=True)
+    except Exception:
         return []
 
 
@@ -176,6 +266,97 @@ def download_video_clip(url: str, out_path: Path) -> bool:
     return False
 
 
+def _pick_one_clip_for_query(
+    query: str,
+    out_path: Path,
+    used_ids: set[str],
+    pixabay_key: str,
+    pexels_key: str,
+    cache: dict[str, list[dict]],
+) -> bool:
+    """Finds and downloads the #1 highest-relevance unused landscape HD clip matching `query`."""
+    q_clean = " ".join(str(query or "").split()[:4]).strip()
+    if not q_clean:
+        return False
+
+    # Try exact query first, then simplified 2-word core visual noun if needed
+    variants = [q_clean]
+    words = q_clean.split()
+    if len(words) >= 3:
+        variants.append(" ".join(words[:2]))
+        variants.append(" ".join(words[-2:]))
+
+    for qv in variants:
+        if pixabay_key:
+            if qv not in cache:
+                cache[qv] = search_pixabay_videos(qv, pixabay_key, per_page=14)
+                time.sleep(0.22)
+            # Keep Pixabay's relevance/popularity ordering so the MOST ON-TOPIC clip is chosen first!
+            for hit in cache[qv]:
+                vid_id = f"pxb_{hit.get('id')}"
+                if vid_id in used_ids:
+                    continue
+                dur = int(hit.get("duration") or 0)
+                if dur < 4 or dur > 45:
+                    continue
+                picked = pick_best_pixabay_video_url(hit)
+                if picked and download_video_clip(picked[0], out_path):
+                    used_ids.add(vid_id)
+                    print(f"  [SCENE MATCH OK] {out_path.name} <- '{qv}' ({out_path.stat().st_size/1e6:.1f} MB)", flush=True)
+                    return True
+
+        if pexels_key:
+            for item in fetch_pexels_videos(qv, pexels_key):
+                if item["id"] in used_ids:
+                    continue
+                if download_video_clip(item["dl_url"], out_path):
+                    used_ids.add(item["id"])
+                    print(f"  [SCENE MATCH OK] {out_path.name} <- '{qv}' (Pexels)", flush=True)
+                    return True
+
+    return False
+
+
+def fetch_scene_aligned_clips(
+    scene_queries: list[str],
+    category: str,
+    out_dir: Path,
+    prefix: str,
+    used_ids: set[str],
+    pixabay_key: str,
+    pexels_key: str = "",
+) -> list[Path]:
+    """
+    Fetches 1 best-matching HD live-action clip FOR EACH BEAT in `scene_queries` in exact chronological order!
+    Falls back ONLY to the same `category` pool so visuals NEVER drift off-topic.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cat_key = str(category or "psychology").strip().lower()
+    cat_pool = CATEGORY_FALLBACKS.get(cat_key) or CATEGORY_FALLBACKS["psychology"]
+    cache: dict[str, list[dict]] = {}
+    saved: list[Path] = []
+
+    for idx, beat_q in enumerate(scene_queries):
+        out_mp4 = out_dir / f"{prefix}_beat{idx + 1:02d}.mp4"
+        matched = _pick_one_clip_for_query(beat_q, out_mp4, used_ids, pixabay_key, pexels_key, cache)
+        if not matched:
+            # Stay strictly inside the same topic category if exact beat query had 0 hits
+            for fb_q in cat_pool:
+                if _pick_one_clip_for_query(fb_q, out_mp4, used_ids, pixabay_key, pexels_key, cache):
+                    matched = True
+                    break
+        if not matched:
+            for fb_q in CATEGORY_FALLBACKS["psychology"]:
+                if _pick_one_clip_for_query(fb_q, out_mp4, used_ids, pixabay_key, pexels_key, cache):
+                    matched = True
+                    break
+        if matched and out_mp4.exists():
+            saved.append(out_mp4)
+
+    return saved
+
+
+# Backwards-compatible alias
 def fetch_cinema_video_clips(
     queries: list[str],
     needed_count: int,
@@ -185,65 +366,16 @@ def fetch_cinema_video_clips(
     pixabay_key: str,
     pexels_key: str = "",
     seed: int = 42,
+    category: str = "psychology",
 ) -> list[Path]:
-    """Downloads `needed_count` distinct live-action HD landscape MP4 clips for cinematic montage."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(seed)
-    pool = list(queries)
-    extras = list(CINEMA_VIDEO_QUERIES)
-    rng.shuffle(extras)
-    pool.extend(extras)
-
-    saved: list[Path] = []
-    cache: dict[str, list[dict]] = {}
-
-    for q in pool:
-        if len(saved) >= needed_count:
-            break
-        q_clean = " ".join(str(q or "").split()[:4]).strip()
-        if not q_clean:
-            continue
-
-        candidates: list[tuple[str, str]] = []
-        if pixabay_key:
-            if q_clean not in cache:
-                cache[q_clean] = search_pixabay_videos(q_clean, pixabay_key, per_page=18)
-                time.sleep(0.25)
-            hits = list(cache[q_clean])
-            rng.shuffle(hits)
-            for hit in hits:
-                vid_id = f"pxb_{hit.get('id')}"
-                if vid_id in used_ids:
-                    continue
-                dur = int(hit.get("duration") or 0)
-                if dur < 5 or dur > 45:
-                    continue
-                picked = pick_best_pixabay_video_url(hit)
-                if picked:
-                    candidates.append((vid_id, picked[0]))
-
-        if not candidates and pexels_key:
-            for item in fetch_pexels_videos(q_clean, pexels_key):
-                if item["id"] not in used_ids:
-                    candidates.append((item["id"], item["dl_url"]))
-
-        # Take up to 2 clips per topic query so the montage has visual variety
-        taken_this_q = 0
-        for vid_id, url in candidates:
-            if len(saved) >= needed_count or taken_this_q >= 2:
-                break
-            out_mp4 = out_dir / f"{prefix}_clip{len(saved) + 1:02d}_{vid_id}.mp4"
-            if download_video_clip(url, out_mp4):
-                used_ids.add(vid_id)
-                saved.append(out_mp4)
-                taken_this_q += 1
-                print(f"  [VIDEO OK] {out_mp4.name} ({q_clean}, {out_mp4.stat().st_size/1e6:.1f} MB)", flush=True)
-
-    return saved
+    trimmed = list(queries[:needed_count])
+    cat_pool = CATEGORY_FALLBACKS.get(category, CATEGORY_FALLBACKS["psychology"])
+    while len(trimmed) < needed_count:
+        trimmed.append(cat_pool[len(trimmed) % len(cat_pool)])
+    return fetch_scene_aligned_clips(trimmed, category, out_dir, prefix, used_ids, pixabay_key, pexels_key)
 
 
 def extract_thumbnail_frame(video_path: Path, out_jpg: Path) -> bool:
-    """Extracts a sharp cinematic frame from a real HD video clip for YouTube Thumbnail."""
     try:
         dur = probe_duration(video_path)
         ts = max(0.5, min(3.0, dur * 0.35))
@@ -307,8 +439,8 @@ def fetch_wikimedia_photo(query: str, used_urls: set[str]) -> bytes | None:
                     return img_r.content
             except Exception:
                 continue
-    except Exception as exc:
-        print(f"  [Wikimedia skip] {query}: {exc}", flush=True)
+    except Exception:
+        return None
     return None
 
 
@@ -327,33 +459,34 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
+    topic_cat = str(manifest.get("topic_category") or "psychology").strip().lower()
     used_video_ids: set[str] = set()
     used_photo_urls: set[str] = set()
 
     total_videos = 0
     for idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
-        dur = float(ch.get("duration") or 40.0)
-        # Slow contemplative cinematic pacing (~9-11s per shot, matching viral reference Reel!)
-        clips_needed = max(3, min(6, int(round(dur / 10.5))))
-        base_q = str(ch.get("broll_query") or "").strip()
-        q_list = []
-        if base_q:
-            q_list.append(base_q)
-            if len(base_q.split()) > 1:
-                q_list.append(base_q.split()[0] + " night")
-        q_list.append(CINEMA_VIDEO_QUERIES[(idx * 3) % len(CINEMA_VIDEO_QUERIES)])
-        q_list.append(CINEMA_VIDEO_QUERIES[(idx * 3 + 1) % len(CINEMA_VIDEO_QUERIES)])
+        dur = float(ch.get("duration") or 42.0)
+        clips_needed = max(3, min(5, int(round(dur / 10.5))))
 
-        clips = fetch_cinema_video_clips(
-            queries=q_list,
-            needed_count=clips_needed,
+        # Prefer chronological beat-by-beat scene_queries written directly for this chapter's narration!
+        scene_qs = [str(q).strip() for q in (ch.get("scene_queries") or []) if str(q).strip()]
+        base_q = str(ch.get("broll_query") or "").strip()
+        if not scene_qs and base_q:
+            scene_qs = [base_q]
+        cat_pool = CATEGORY_FALLBACKS.get(topic_cat, CATEGORY_FALLBACKS["psychology"])
+        while len(scene_qs) < clips_needed:
+            scene_qs.append(cat_pool[(idx * 2 + len(scene_qs)) % len(cat_pool)])
+        scene_qs = scene_qs[:clips_needed]
+
+        clips = fetch_scene_aligned_clips(
+            scene_queries=scene_qs,
+            category=topic_cat,
             out_dir=BROLL_DIR,
             prefix=cid,
             used_ids=used_video_ids,
             pixabay_key=pixabay_key,
             pexels_key=pexels_key,
-            seed=100 + idx * 17,
         )
         ch["broll_videos"] = [str(p) for p in clips]
         total_videos += len(clips)
@@ -372,7 +505,7 @@ def main():
                 ch["broll_image"] = None
 
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[OK] Real HD Cinematic Video B-roll fetched: {total_videos} clips across {len(manifest['chapters'])} chapters", flush=True)
+    print(f"[OK] Scene-Aligned HD Cinema Video B-roll fetched: {total_videos} clips across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
 
 
 if __name__ == "__main__":

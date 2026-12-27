@@ -202,19 +202,16 @@ Requirements:
    - Spell out numbers in spoken Thai words inside `text` (e.g., "เจ็ดสิบแปดเปอร์เซ็นต์", "ยี่สิบสี่ชั่วโมง") so TTS reads fluently with zero glitches!
    - Include 2-3 `<short pause>` tags per chapter at dramatic beats.
    - NO markdown symbols (`**`, `#`, `*`), NO parentheses, NO brackets inside `text`.
-3. Kinetic subtitles (`captions`): 6 to 8 short punchy Thai subtitle lines per chapter (max 38 characters per line), each as `[full_line, highlight_phrase]` where `highlight_phrase` is an exact substring of `full_line`.
-4. Dynamic infographic labels (`diagram`) for each chapter (short punchy Thai, max 24 chars per label):
-   - Ch1 (`hook_puppet`): {{"badge": "2-4 words"}}
-   - Ch2 (`decoy_bars`): {{"col1_top": "short", "col1_bot": "short", "col2_top": "short", "col2_bot": "short", "col3_top": "short", "col3_bot": "short", "arrow_label": "short", "bar_label": "short stat label", "bar_pct": 78}}
-   - Ch3 (`maze_blueprint`): {{"entry": "จุดเริ่ม", "goal": "เป้าหมายจริง", "lane1": "ด่าน 1: ...", "lane2": "ด่าน 2: ...", "lane3": "ด่าน 3: ...", "footer": "สรุปสั้น 1 บรรทัด"}}
-   - Ch4 (`fomo_oscilloscope`): {{"top_label": "ALERT", "metric_big": "00:04:59", "row1": "short warning 1", "row2": "short warning 2", "cta_btn": "กับดักอารมณ์", "wave_label": "ระดับความเครียด / อะดรีนาลีน"}}
-   - Ch5 (`anchor_meters`): {{"top_tag": "ภาพลวงตา", "strike_val": "ค่าหลอก", "real_val": "ความจริง", "meter1_label": "เหตุผล", "meter1_val": "ลดลง", "meter2_label": "อารมณ์", "meter2_val": "90%", "meter2_pct": 90}}
-   - Ch6 (`split_comparison`): {{"left_title": "ฝั่ง A", "left_mid": "คำสั้น", "left_sub": "ผลกระทบสูง", "right_title": "ฝั่ง B", "right_mid": "คำสั้น", "right_sub": "ไร้สัญญาณเตือน", "stat_label": "ความต่างที่งานวิจัยพบ", "stat_val": "+80%", "stat_pct": 80}}
-   - Ch7 (`defense_shield`): {{"shield_big": "3 วิ", "shield_sub": "DEFENSE", "cta_bar": "กดเซฟไว้เตือนสติ • กดติดตาม @รหัสจิตวิทยา"}}
+3. Minimalist Thai subtitles (`captions`): 8 to 12 short, natural single-line Thai conversational subtitle phrases per chapter (max 28 characters per line), each as `[full_line, highlight_phrase]` where `highlight_phrase` is an exact substring of `full_line`.
+4. **STRICT SCENE-BY-SCENE REAL VIDEO ALIGNMENT (`scene_queries`):**
+   - For EACH chapter, provide `scene_queries`: an ordered array of **4 concrete, filmable 2-3 word English stock-video queries** matching **Quarter 1, Quarter 2, Quarter 3, and Quarter 4** of that exact chapter's spoken `text` in chronological order!
+   - CRITICAL RULE: Each query MUST directly depict what the narrator is talking about in that exact part of the chapter (e.g., money trap -> `"counting money cash"`, `"credit card shopping"`, `"stressed person bills"`, `"person thinking window"`; office manipulation -> `"office meeting talking"`, `"stressed worker laptop"`, `"coworkers talking office"`, `"walking out office"`; relationship psychology -> `"couple arguing shadow"`, `"person looking phone night"`, `"lonely person window"`, `"coffee cup table"`). NEVER output random unrelated shots!
+   - Also output `topic_category`: one of `"money"`, `"workplace"`, `"relationship"`, `"negotiation"`, `"body_language"`, `"habits"`, `"marketing"`, `"psychology"`.
 
 Return ONLY this exact JSON schema:
 {{
   "episode_id": "{ep_id}",
+  "topic_category": "money | workplace | relationship | negotiation | body_language | habits | marketing | psychology",
   "youtube_title": "{ep_id}: ... (max 95 chars, compelling Thai click-worthy title)",
   "youtube_description": "3 short engaging Thai paragraphs + comment question + hashtags",
   "facebook_caption": "Punchy Thai Facebook Reels/Video caption + comment CTA + 6 hashtags",
@@ -231,11 +228,11 @@ Return ONLY this exact JSON schema:
       "title": "short Thai chapter headline (max 24 chars)",
       "title_hl": "exact substring of title to highlight",
       "sub": "short Thai subheadline (max 38 chars)",
-      "broll_query": "2-3 English documentary photo keywords (e.g. 'corporate meeting shadow', 'chess board', 'stock market chart', 'smartphone night')",
-      "style": "calm, deep, intriguing Netflix documentary narrator",
+      "scene_queries": ["beat 1 visual query (2-3 English words)", "beat 2 visual query", "beat 3 visual query", "beat 4 visual query"],
+      "broll_query": "primary 2-3 English words matching chapter topic",
+      "style": "calm, deep, reflective late-night Thai documentary storyteller",
       "text": "125-155 spoken Thai words with <short pause>",
-      "captions": [["short line 1", "highlight 1"], ["short line 2", "highlight 2"]],
-      "diagram": {{}}
+      "captions": [["short phrase 1", "highlight 1"], ["short phrase 2", "highlight 2"]]
     }}
   ]
 }}"""
