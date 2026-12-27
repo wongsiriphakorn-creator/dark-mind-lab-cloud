@@ -74,8 +74,10 @@ jobs:
           GEMINI_NO_KEYRING: "true"
         run: python3 src/generate_audio_and_vo.py
 
-      - name: Fetch Real Live-Action HD Cinematic Video B-Roll (Pixabay API)
+      - name: Fetch AI-Verified Scene-Aligned HD Video B-Roll (Pixabay + Gemini Judge)
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_NO_KEYRING: "true"
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: python3 src/fetch_broll.py

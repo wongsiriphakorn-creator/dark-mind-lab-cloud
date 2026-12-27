@@ -541,6 +541,12 @@ def main():
         scene_qs.append("reading book coffee")
     scene_qs = scene_qs[:4]
 
+    speech_txt = str(script.get("speech") or script.get("title") or "")
+    q_len = max(1, len(speech_txt) // max(1, len(scene_qs)))
+    beat_contexts = [
+        f"Mission Reel: {script.get('title', '')} | Book: {book['book_title']} | Beat: {speech_txt[i*q_len:(i+1)*q_len]}"
+        for i in range(len(scene_qs))
+    ]
     video_clips = fetch_scene_aligned_clips(
         scene_queries=scene_qs,
         category=book["category"],
@@ -549,6 +555,7 @@ def main():
         used_ids=set(),
         pixabay_key=pixabay_key,
         pexels_key=pexels_key,
+        beat_contexts=beat_contexts,
     )
 
     fallback_photo = None
