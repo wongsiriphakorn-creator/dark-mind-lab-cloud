@@ -153,9 +153,10 @@ Requirements for Viral Minimalist Cinema + Shopee Facebook Reels Mission complia
 2. Body (115-145 spoken Thai words total — reads in ~45-55 seconds):
    - Calm, sincere Bangkok adult narrator ("คุณ" / "ครับ"), spell out numbers in Thai words, include 2 `<short pause>` tags, ZERO markdown symbols.
    - End with a natural, non-salesy CTA pointing to the Shopee product tag below (e.g., "ใครอยากอ่านแนวคิดเต็มๆ จากเล่มนี้ ลองกดดูหนังสือที่ผมปักแท็กไว้ด้านล่างได้เลยครับ เปลี่ยนมุมมองชีวิตได้จริง").
-3. 10-14 short, natural single-line Thai subtitle phrases (`captions`) — max 26 chars each, crisp conversational beats (just like minimalist viral mindset Reels!).
-4. `facebook_caption`: 1-2 reflective Thai lines + 4 Thai hashtags (NO external URLs from Lazada/TikTok/other apps — strictly clean for Facebook Reels Mission!).
-5. `scene_queries`: ORDERED array of 4 concrete, filmable 2-3 word English stock-video queries strictly matching the 4 chronological quarters of THIS exact script:
+3. 10-14 short, natural single-line Thai subtitle phrases (`captions`) — each as `[phrase, keyword_to_highlight]` where `keyword_to_highlight` is an exact 1-3 word key phrase inside `phrase` (or empty string `""` for normal beats). Max 26 chars per phrase!
+4. `key_callout`: ONE punchy 3-6 word Thai key insight/rule (max 30 chars) that will slide in as an animated dark-glass callout badge mid-video!
+5. `facebook_caption`: 1-2 reflective Thai lines + 4 Thai hashtags (NO external URLs from Lazada/TikTok/other apps — strictly clean for Facebook Reels Mission!).
+6. `scene_queries`: ORDERED array of 4 concrete, filmable 2-3 word English stock-video queries strictly matching the 4 chronological quarters of THIS exact script:
    - Index 0 (0-12s Hook): exact visual of the hook scenario you just wrote
    - Index 1 (12-25s Real-life Problem): exact visual of the problem/situation described
    - Index 2 (25-38s Psychological Insight): exact visual of the key insight/turning point
@@ -164,10 +165,11 @@ Requirements for Viral Minimalist Cinema + Shopee Facebook Reels Mission complia
 
 Return ONLY this JSON:
 {{
-  "title": "short catchy Thai Reel headline (max 44 chars)",
+  "title": "short catchy Thai Reel headline (max 42 chars)",
+  "key_callout": "punchy 3-6 word Thai key takeaway",
   "scene_queries": ["shot 1 matching hook", "shot 2 matching problem", "shot 3 matching insight", "open book desk"],
   "speech": "115-145 spoken Thai words with <short pause>",
-  "captions": ["short phrase 1", "short phrase 2", "short phrase 3"],
+  "captions": [["short phrase 1", "key word"], ["short phrase 2", ""]],
   "facebook_caption": "1-2 reflective Thai lines + 4 hashtags"
 }}"""
         raw = call_gemini_text(prompt, system)
@@ -274,15 +276,53 @@ def render_minimalist_cinema_reel(
     )
 
     book_short = esc_ass(book["book_title"])[:36]
+    dur_ms = int(round(total_dur * 1000))
+    title_clean = esc_ass(script.get("title", ""))[:40]
+    callout_clean = esc_ass(script.get("key_callout", ""))[:34]
+
     ass_lines = [
         f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n",
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         "Style: Brand,Kanit,24,&H30FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1",
+        "Style: HookTitle,Kanit,44,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2,1,5,60,60,0,1",
+        "Style: CalloutText,Kanit,28,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1",
         "Style: SubMinimal,Kanit,38,&H00FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0.5,0,5,70,70,0,1",
-        "Style: BookHint,Kanit,26,&H2090D5F5,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.5,0,1,0,0,5,70,70,0,1\n",
+        "Style: BookHint,Kanit,26,&H2090D5F5,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.5,0,1,0,0,5,70,70,0,1",
+        "Style: Vec,Kanit,20,&H000B9EF5,&H000B9EF5,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,594)}}DARK MIND LAB",
+        # Hair-thin animated gold progress rail along bottom of 16:9 frame (y=1261..1264)
+        f"Dialogue: 15,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\alpha&H40&\\bord0\\shad0\\clip(0,1260,0,1265)\\t(0,{dur_ms},\\clip(0,1260,1080,1265))\\p1}}m 0 1261 l 1080 1261 l 1080 1264 l 0 1264{{\\p0}}",
     ]
+
+    # Animated opening Hook Topic Reveal (0-3.6s): expanding gold line + sliding title
+    if title_clean:
+        ass_lines.append(
+            f"Dialogue: 16,0:00:00.05,0:00:03.60,Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\bord0\\shad0\\clip(540,542,540,550)\\t(0,360,\\clip(350,542,730,550))\\fad(120,300)\\p1}}m 350 545 l 730 545 l 730 548 l 350 548{{\\p0}}"
+        )
+        ass_lines.append(
+            f"Dialogue: 18,0:00:00.12,0:00:03.60,HookTitle,,0,0,0,,"
+            f"{{\\an5\\move(540,502,540,486,0,300)\\fscx96\\fscy96\\t(0,250,\\fscx100\\fscy100)\\fad(200,320)}}{title_clean}"
+        )
+
+    # Mid-reel Animated Key-Insight Callout Pill (glides smoothly inside top-left of cinema box at ~48% mark!)
+    if callout_clean and total_dur >= 16.0:
+        p0 = total_dur * 0.48
+        p1 = min(total_dur - 4.0, p0 + 3.8)
+        ass_lines.append(
+            f"Dialogue: 16,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,680,40,746)\\t(0,300,\\clip(40,680,960,746))\\fad(150,300)\\p1}}m 40 684 l 740 684 l 740 740 l 40 740{{\\p0}}"
+        )
+        ass_lines.append(
+            f"Dialogue: 17,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\bord0\\shad0\\fad(150,300)\\p1}}m 40 684 l 48 684 l 48 740 l 40 740{{\\p0}}"
+        )
+        ass_lines.append(
+            f"Dialogue: 18,{fmt_ass_time(p0 + 0.08)},{fmt_ass_time(p1)},CalloutText,,0,0,0,,"
+            f"{{\\an4\\move(54,712,68,712,0,260)\\fad(200,300)}}{callout_clean}"
+        )
 
     # Subtle book pointer only in the final 6.5 seconds (preserves pure minimalist vibe while boosting Shopee tag clicks!)
     cta_start = max(1.0, total_dur - 6.5)
@@ -292,34 +332,56 @@ def render_minimalist_cinema_reel(
     )
 
     caps = script.get("captions", [])
-    clean_caps = [esc_ass(c[0] if isinstance(c, list) else str(c)) for c in caps if (c[0] if isinstance(c, list) else str(c)).strip()]
-    weights = [max(4, len(c)) for c in clean_caps]
+    parsed_caps = []
+    for c in caps:
+        if isinstance(c, list):
+            txt = esc_ass(c[0])
+            kw = esc_ass(c[1]) if len(c) > 1 else ""
+        else:
+            txt, kw = esc_ass(str(c)), ""
+        if txt:
+            parsed_caps.append((txt, kw))
+    weights = [max(4, len(t)) for t, _ in parsed_caps]
     tot_w = max(1, sum(weights))
     cur, usable = 0.14, max(2.0, vo_dur - 0.40)
-    for ci, ctxt in enumerate(clean_caps):
+    for ci, (ctxt, kw) in enumerate(parsed_caps):
         cs, ce = cur, min(total_dur - 0.08, cur + usable * (weights[ci] / tot_w))
         cur = ce
+        styled = ctxt.replace(kw, f"{{\\b1\\1c&H0B9EF5&}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1) if (kw and kw in ctxt) else ctxt
         ass_lines.append(
-            f"Dialogue: 20,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-            f"{{\\an5\\pos(540,1326)\\fad(90,70)}}{ctxt}"
+            f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
+            f"{{\\an5\\pos(540,1328)\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled}"
         )
 
     ass_path = Path("/tmp/mission_reel.ass")
     ass_path.write_text("\n".join(ass_lines) + "\n", encoding="utf-8")
 
+    # Mix VO + ambient score + subtle boom on hook + soft ping on mid-reel key insight callout!
     mixed_wav = BUILD_DIR / "reel_audio.wav"
     fade_out = max(1.0, total_dur - 1.5)
+    boom_wav = AUDIO_DIR / "sfx_boom.wav"
+    ping_wav = AUDIO_DIR / "sfx_ping.wav"
+    mix_inputs = ["-stream_loop", "-1", "-i", str(bgm_wav), "-i", str(vo_wav)]
+    mix_filters = [
+        f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.22,afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out:.3f}:d=1.5[bgm]",
+        "[1:a]adelay=100|100,volume=1.10[vo]",
+    ]
+    mix_labels = ["[bgm]", "[vo]"]
+    mi = 2
+    if boom_wav.exists():
+        mix_inputs += ["-i", str(boom_wav)]
+        mix_filters.append(f"[{mi}:a]volume=0.38[boom]")
+        mix_labels.append("[boom]")
+        mi += 1
+    if ping_wav.exists() and callout_clean and total_dur >= 16.0:
+        mix_inputs += ["-i", str(ping_wav)]
+        p_ms = int(round(total_dur * 0.48 * 1000))
+        mix_filters.append(f"[{mi}:a]adelay={p_ms}|{p_ms},volume=0.32[ping]")
+        mix_labels.append("[ping]")
+        mi += 1
+    mix_filters.append(f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.92[aout]")
     subprocess.run(
-        [
-            FFMPEG, "-y",
-            "-stream_loop", "-1", "-i", str(bgm_wav),
-            "-i", str(vo_wav),
-            "-filter_complex",
-            f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.22,afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out:.3f}:d=1.5[bgm];"
-            f"[1:a]adelay=100|100,volume=1.10[vo];"
-            f"[bgm][vo]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.92[aout]",
-            "-map", "[aout]", "-ar", "48000", "-ac", "2", str(mixed_wav),
-        ],
+        [FFMPEG, "-y", *mix_inputs, "-filter_complex", ";".join(mix_filters), "-map", "[aout]", "-ar", "48000", "-ac", "2", str(mixed_wav)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
