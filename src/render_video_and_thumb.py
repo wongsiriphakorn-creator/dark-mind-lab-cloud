@@ -59,14 +59,15 @@ def probe_duration(p: Path) -> float:
         return 0.0
 
 
-def normalize_video_slice(src_video: Path, target_dur: float, out_mp4: Path, width: int, height: int, fade_in: bool = True):
-    """Normalizes a real live-action HD clip to 16:9 cinema with moody grade + subtle smooth dip-fade entrance."""
+def normalize_video_slice(src_video: Path, target_dur: float, out_mp4: Path, width: int, height: int, fade_in: bool = True, grade: str | None = None):
+    """Normalizes a real live-action HD clip to exact cinema dimensions with episode-specific film LUT + smooth dip-fade."""
     src_dur = probe_duration(src_video)
     fade_f = ",fade=t=in:st=0:d=0.28" if fade_in else ""
+    active_grade = (grade or CINEMA_GRADE).strip()
     vf = (
         f"scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},"
-        f"fps={FPS},setsar=1,{CINEMA_GRADE}{fade_f},format=yuv420p"
+        f"fps={FPS},setsar=1,{active_grade}{fade_f},format=yuv420p"
     )
     in_flags = ["-stream_loop", "-1"] if (src_dur <= 0 or src_dur < target_dur + 0.5) else (["-ss", "0.4"] if src_dur > target_dur + 1.5 else [])
     cmd = [
@@ -111,6 +112,7 @@ def build_master_16x9_montage(manifest: dict) -> Path:
     seg_dir = BUILD_DIR / "cinema_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
     seg_paths: list[Path] = []
+    mood_grade = (manifest.get("color_mood") or {}).get("ffmpeg_grade") or CINEMA_GRADE
 
     for ch in manifest["chapters"]:
         cid = ch["id"]
@@ -125,8 +127,7 @@ def build_master_16x9_montage(manifest: dict) -> Path:
                 sdur = rem if i == n - 1 else round(base_slice, 3)
                 rem = max(0.2, rem - sdur)
                 out_seg = seg_dir / f"{cid}_s{i+1:02d}.mp4"
-                # Subtle cinema dip-in fade on every chapter start & scene cut
-                normalize_video_slice(vp, sdur, out_seg, 1920, 1080, fade_in=(i == 0))
+                normalize_video_slice(vp, sdur, out_seg, 1920, 1080, fade_in=(i == 0), grade=mood_grade)
                 seg_paths.append(out_seg)
         else:
             out_seg = seg_dir / f"{cid}_fb.mp4"
@@ -148,20 +149,28 @@ def build_master_16x9_montage(manifest: dict) -> Path:
 
 def build_minimalist_ass_9x16(manifest: dict) -> Path:
     """
-    Minimalist Late-Night Cinema + Tasteful Key-Topic Motion Graphics (9:16):
-    - Solid #000000 canvas + centered 1080x608 16:9 real video (y=656..1264)
-    - Hair-thin animated crimson/gold progress line along bottom edge of video (y=1262)
-    - Animated Topic Reveal at the start of EVERY chapter (3.8s):
-        * Expanding animated accent divider line sweeping outward from center
-        * Sliding Kicker Badge (e.g. EP.04 • TOPIC 1) + Bold Headline with gold/crimson keyword highlight
-        * Translucent cinema dark-glass flash bar inside top of video box
-    - Mid-chapter animated Key-Insight / Stat Callout Pill sliding smoothly into upper area (holds 3.6s)
-    - Minimalist clean Thai subtitles below frame (y=1328) with subtle gold/crimson kinetic highlight on key words!
+    Minimalist Late-Night Cinema + Tasteful Key-Topic Motion Graphics (9:16),
+    dynamically adapting to the episode's rotating framing mode (16:9 letterbox / 2.25:1 anamorphic / 3:2 tall editorial)
+    and rotating cinema accent color so no two episodes feel repetitive!
     """
     W, H = 1080, 1920
     ass_path = Path("/tmp/dark_cinema_9x16.ass")
     total_dur = float(manifest["total_duration"])
     dur_ms = int(round(total_dur * 1000))
+    fm = manifest.get("reel_frame_mode") or {}
+    box_h = int(fm.get("box_h", 608))
+    box_y = int(fm.get("box_y", 656))
+    brand_y = int(fm.get("brand_y", box_y - 62))
+    sub_y = int(fm.get("sub_y", box_y + box_h + 64))
+    prog_y = box_y + box_h - 3
+    rule_y = brand_y - 38
+    sub_hdr_y = rule_y - 36
+    title_y = rule_y - 92
+    kicker_y = rule_y - 146
+    pill_top = box_y + 28
+    pill_bot = pill_top + 56
+    pill_mid = pill_top + 28
+    mood_acc = hex_to_ass_c((manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -173,75 +182,69 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Brand,Kanit,24,&H30FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1
-Style: Kicker,Kanit,26,&H000B9EF5,&H000B9EF5,&H00000000,&H00000000,1,0,0,0,100,100,2.6,0,1,0,0,5,60,60,0,1
+Style: Kicker,Kanit,26,{mood_acc},{mood_acc},&H00000000,&H00000000,1,0,0,0,100,100,2.6,0,1,0,0,5,60,60,0,1
 Style: TopicTitle,Kanit,52,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2,1,5,60,60,0,1
 Style: TopicSub,Kanit,30,&H20CBD5E1,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0,0,5,70,70,0,1
 Style: CalloutText,Kanit,28,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.6,0,1,0,0,5,40,40,0,1
 Style: SubMinimal,Kanit,38,&H00FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0.5,0,5,70,70,0,1
-Style: Vec,Kanit,20,&H000B9EF5,&H000B9EF5,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+Style: Vec,Kanit,20,{mood_acc},{mood_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     ev = [
-        f"Dialogue: 10,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,594)}}DARK MIND LAB",
-        # Sleek 3px animated progress line hugging the exact bottom border of the 16:9 cinema frame (y=1261..1264)
+        f"Dialogue: 10,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,{brand_y})}}DARK MIND LAB",
         f"Dialogue: 15,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
-        f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\alpha&H40&\\bord0\\shad0\\clip(0,1260,0,1265)\\t(0,{dur_ms},\\clip(0,1260,1080,1265))\\p1}}m 0 1261 l 1080 1261 l 1080 1264 l 0 1264{{\\p0}}",
+        f"{{\\an7\\pos(0,0)\\1c{mood_acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
     ]
 
     for ch in manifest["chapters"]:
         t0, t1, vo_dur = float(ch["start"]), float(ch["end"]), float(ch["vo_duration"])
-        acc = hex_to_ass_c(ch.get("accent", "#F59E0B"))
+        acc = hex_to_ass_c(ch.get("accent") or (manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
         card_end = min(t1 - 0.3, t0 + 4.0)
 
-        # 1) Animated Key-Topic Reveal Banner above the cinema frame (slides smoothly in + expanding accent line)
         kicker = esc_ass(ch.get("kicker", ""))
         title = esc_ass(ch.get("title", ""))[:36]
         hl = esc_ass(ch.get("title_hl", ""))
         sub = esc_ass(ch.get("sub", ""))[:44]
         styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else title
 
-        # Expanding horizontal gold/crimson accent rule right above DARK MIND LAB (y=556)
         ev.append(
             f"Dialogue: 16,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,552,540,560)\\t(0,380,\\clip(340,552,740,560))\\fad(120,320)\\p1}}m 340 555 l 740 555 l 740 558 l 340 558{{\\p0}}"
+            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 5})\\t(0,380,\\clip(340,{rule_y - 3},740,{rule_y + 5}))\\fad(120,320)\\p1}}m 340 {rule_y} l 740 {rule_y} l 740 {rule_y + 3} l 340 {rule_y + 3}{{\\p0}}"
         )
         if kicker:
             ev.append(
                 f"Dialogue: 17,{fmt_ass_time(t0 + 0.08)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,"
-                f"{{\\an5\\move(540,425,540,410,0,280)\\1c{acc}\\fad(220,300)}}{kicker}"
+                f"{{\\an5\\move(540,{kicker_y + 15},540,{kicker_y},0,280)\\1c{acc}\\fad(220,300)}}{kicker}"
             )
         if title:
             ev.append(
                 f"Dialogue: 18,{fmt_ass_time(t0 + 0.14)},{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,"
-                f"{{\\an5\\move(540,482,540,464,0,320)\\fscx96\\fscy96\\t(0,260,\\fscx100\\fscy100)\\fad(220,320)}}{styled_title}"
+                f"{{\\an5\\move(540,{title_y + 18},540,{title_y},0,320)\\fscx96\\fscy96\\t(0,260,\\fscx100\\fscy100)\\fad(220,320)}}{styled_title}"
             )
         if sub:
             ev.append(
                 f"Dialogue: 17,{fmt_ass_time(t0 + 0.24)},{fmt_ass_time(card_end)},TopicSub,,0,0,0,,"
-                f"{{\\an5\\move(540,534,540,520,0,300)\\fad(240,320)}}{sub}"
+                f"{{\\an5\\move(540,{sub_hdr_y + 14},540,{sub_hdr_y},0,300)\\fad(240,320)}}{sub}"
             )
 
-        # 2) Mid-Chapter Animated Key-Insight Pill (glides cleanly inside top-left of cinema frame at ~45% mark!)
         if vo_dur >= 14.0 and sub:
             pill_t0 = t0 + vo_dur * 0.44
             pill_t1 = min(t1 - 0.5, pill_t0 + 3.8)
-            # Dark frosted bar + left gold accent bar inside cinema frame (y=684..740)
             ev.append(
                 f"Dialogue: 16,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,680,40,746)\\t(0,320,\\clip(40,680,1040,746))\\fad(150,320)\\p1}}m 40 684 l 760 684 l 760 740 l 40 740{{\\p0}}"
+                f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,{pill_top - 4},40,{pill_bot + 4})\\t(0,320,\\clip(40,{pill_top - 4},1040,{pill_bot + 4}))\\fad(150,320)\\p1}}m 40 {pill_top} l 760 {pill_top} l 760 {pill_bot} l 40 {pill_bot}{{\\p0}}"
             )
             ev.append(
                 f"Dialogue: 17,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,320)\\p1}}m 40 684 l 48 684 l 48 740 l 40 740{{\\p0}}"
+                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,320)\\p1}}m 40 {pill_top} l 48 {pill_top} l 48 {pill_bot} l 40 {pill_bot}{{\\p0}}"
             )
             ev.append(
                 f"Dialogue: 18,{fmt_ass_time(pill_t0 + 0.08)},{fmt_ass_time(pill_t1)},CalloutText,,0,0,0,,"
-                f"{{\\an4\\move(54,712,68,712,0,280)\\fad(200,320)}}{sub[:36]}"
+                f"{{\\an4\\move(54,{pill_mid},68,{pill_mid},0,280)\\fad(200,320)}}{sub[:36]}"
             )
 
-        # 3) Minimalist Thai Subtitles with Kinetic Keyword Highlight Pop
         caps = ch.get("captions", [])
         if not caps:
             continue
@@ -254,16 +257,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cs, ce = cur, min(t1 - 0.06, cur + usable * (weights[ci] / tot_w))
             cur = ce
             if kw and kw in ctxt:
-                styled_cap = ctxt.replace(
-                    kw,
-                    f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}",
-                    1,
-                )
+                styled_cap = ctxt.replace(kw, f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1)
             else:
                 styled_cap = ctxt
             ev.append(
                 f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-                f"{{\\an5\\pos(540,1328)\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled_cap}"
+                f"{{\\an5\\pos(540,{sub_y})\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled_cap}"
             )
 
     ass_path.write_text(header + "\n".join(ev) + "\n", encoding="utf-8")
@@ -516,10 +515,12 @@ def main():
     )
     print(f"[SUCCESS] YouTube 16:9 Cinema + FX ({OUT_YT_16X9.stat().st_size/1e6:.1f} MB) -> {OUT_YT_16X9}", flush=True)
 
-    # 2) 9:16 Facebook Minimalist Cinema + Animated Topic Reveals & Callouts
+    # 2) 9:16 Facebook Minimalist Cinema + Animated Topic Reveals & Rotating Framing Mode
+    fm = manifest.get("reel_frame_mode") or {}
+    bw, bh, by = int(fm.get("box_w", 1080)), int(fm.get("box_h", 608)), int(fm.get("box_y", 656))
     vf_fb = (
-        f"scale=1080:608:flags=lanczos,"
-        f"pad=1080:1920:0:656:color=black,"
+        f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},"
+        f"pad=1080:1920:0:{by}:color=black,"
         f"ass='{ass_9x16}':fontsdir='{fonts_esc}',format=yuv420p"
     )
     subprocess.run(

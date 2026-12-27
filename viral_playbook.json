@@ -1,0 +1,128 @@
+{
+  "version": "1.0",
+  "purpose": "Proven Thai high-share psychology/mindset playbook & anti-monotony rotation engine for Dark Mind Lab.",
+  "global_rules": [
+    "NEVER open with 'สวัสดีครับ วันนี้เราจะมา...' — launch straight into the Hook within the first 0.5 seconds.",
+    "Include at least ONE deeply quotable 'mirror truth' sentence that triggers viewers to Save or Share to a friend.",
+    "Keep Thai spoken sentences crisp, rhythmic, emotionally resonant, zero robotic textbook tone.",
+    "End sharply right after the punchline + natural CTA (no long rambling outro) to maximize completion rate & replays."
+  ],
+  "hook_formulas": [
+    {
+      "id": "pain_diagnosis",
+      "name": "Diagnosis Hook (จี้แผลใจ)",
+      "instruction": "Call out a specific hidden pain behavior in the first 3 seconds so the viewer thinks 'that is literally me', then reframe it as a psychological mechanism (e.g., 'ถ้าคุณเป็นคนเกรงใจคนอื่นจนตัวเองพัง นั่นไม่ใช่นิสัยดี แต่มันคือกับดักทางจิตวิทยา...')."
+    },
+    {
+      "id": "contrarian_shock",
+      "name": "Contrarian Reframe (หักความเชื่อเดิม)",
+      "instruction": "Open with a bold statement that shatters a common Thai/society belief in the first 3 seconds to force a scroll-stop (e.g., 'ความพยายามไม่เคยทรยศคน... นี่คือประโยคที่ทำให้คนส่วนใหญ่เหนื่อยฟรีทั้งชีวิต')."
+    },
+    {
+      "id": "forbidden_secret",
+      "name": "Insider Psychology Secret (ความลับจิตวิทยา)",
+      "instruction": "Open with a curiosity-gap insider psychological fact that most people never notice (e.g., 'นักจิตวิทยาพฤติกรรมสังเกตแค่ 1 สิ่งนี้ ก็รู้ทันทีว่าใครกำลังคุมเกมคุณอยู่เงียบๆ')."
+    },
+    {
+      "id": "pov_scenario",
+      "name": "Relatable Late-Night POV (จำลองสถานการณ์จริง)",
+      "instruction": "Drop the viewer straight into a hyper-relatable real-life scene in the first 3 seconds (e.g., 'เคยไหม... ตั้งใจจะพักแค่ห้านาที เงยหน้าอีกทีตีสอง แล้วรู้สึกผิดกับตัวเองทุกเช้า')."
+    },
+    {
+      "id": "harsh_mirror",
+      "name": "Quiet Mirror Question (คำถามแทงใจแบบชวนคิดตอนดึก)",
+      "instruction": "Ask one calm, piercing late-night self-reflection question that makes the viewer pause and question their direction (e.g., 'ลองถามตัวเองตรงๆ สักครั้ง... ชีวิตที่คุณกำลังเหนื่อยวิ่งตามทุกวันนี้ เป็นชีวิตที่คุณอยากมีจริงๆ หรือเปล่า?')."
+    },
+    {
+      "id": "open_loop_warning",
+      "name": "Zeigarnik Open Loop (เปิดปมค้างใจ)",
+      "instruction": "Tease a dangerous silent trap or escalating signs while holding the biggest reveal for the final act (e.g., 'สัญญาณเงียบที่บอกว่าคุณกำลังถูกเอาเปรียบ... โดยเฉพาะข้อสุดท้ายที่เก้าสิบเปอร์เซ็นต์มองข้าม')."
+    }
+  ],
+  "story_structures": [
+    {
+      "id": "5_hidden_traps",
+      "name": "5 Hidden Traps + Defense Shield",
+      "instruction": "Classic investigative breakdown: Ch1 Hook -> Ch2-6 five crisp psychological traps with vivid Thai adult scenarios -> Ch7 practical defense rule + share-worthy closing."
+    },
+    {
+      "id": "deep_case_study",
+      "name": "Real-Life Story -> Mind Mechanics -> Reversal",
+      "instruction": "Storytelling documentary: Ch1 Hook with a gripping realistic Thai adult scenario -> Ch2-3 dissect the hidden cognitive bias behind it -> Ch4-5 expose how it quietly drains money/energy -> Ch6 the turning-point realization -> Ch7 actionable 3-step reversal."
+    },
+    {
+      "id": "myth_vs_truth",
+      "name": "Shattering 5 Society Myths",
+      "instruction": "Myth-buster arc: Ch1 Hook challenging conventional wisdom -> Ch2-6 contrast 5 popular myths people believe vs the harsh psychological reality backed by behavioral science -> Ch7 new empowering mental model."
+    },
+    {
+      "id": "silent_signs_escalation",
+      "name": "5 Escalating Quiet Signs (Mild -> Shocking)",
+      "instruction": "Escalating self-diagnosis arc: Ch1 Hook -> Ch2-6 five subtle signs escalating from everyday habit to shockingly subtle manipulation -> Ch7 immediate 10-second reset rule."
+    }
+  ],
+  "share_ctas": [
+    "กดเซฟคลิปนี้ไว้เตือนตัวเองเวลาหมดไฟ หรือแชร์ให้คนที่คุณเป็นห่วงดูนะครับ",
+    "ถ้าฟังแล้วตรงกับตัวเองข้อไหน ลองคอมเมนต์เลขไว้คุยกันด้านล่างครับ",
+    "ส่งคลิปนี้ให้เพื่อนที่ชอบคิดมากหรือเกรงใจคนอื่นเกินไปดูได้เลยครับ",
+    "แชร์เก็บไว้หน้าโปรไฟล์ เผื่อวันไหนเหนื่อยจะได้กลับมาอ่านเตือนสติตัวเองครับ"
+  ],
+  "color_moods": [
+    {
+      "id": "midnight_amber",
+      "label": "Midnight Amber Cinema",
+      "accent": "#F59E0B",
+      "ffmpeg_grade": "eq=contrast=1.08:saturation=0.72:brightness=-0.04,colorbalance=rs=0.04:gs=0.01:bs=-0.04,vignette=PI/4.5:eval=init"
+    },
+    {
+      "id": "noir_crimson",
+      "label": "Netflix Thriller Noir",
+      "accent": "#EF4444",
+      "ffmpeg_grade": "eq=contrast=1.14:saturation=0.58:brightness=-0.05,colorbalance=rs=0.03:gs=-0.02:bs=0.02,vignette=PI/4.2:eval=init"
+    },
+    {
+      "id": "arctic_teal",
+      "label": "Cold Financial Thriller",
+      "accent": "#38BDF8",
+      "ffmpeg_grade": "eq=contrast=1.10:saturation=0.68:brightness=-0.04,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/4.5:eval=init"
+    },
+    {
+      "id": "emerald_focus",
+      "label": "Deep Focus Emerald",
+      "accent": "#10B981",
+      "ffmpeg_grade": "eq=contrast=1.09:saturation=0.66:brightness=-0.04,colorbalance=rs=-0.03:gs=0.04:bs=-0.01,vignette=PI/4.5:eval=init"
+    },
+    {
+      "id": "monochrome_gold",
+      "label": "High-Art Monochrome + Gold",
+      "accent": "#F59E0B",
+      "ffmpeg_grade": "hue=s=0.08,eq=contrast=1.18:brightness=-0.04,vignette=PI/4.0:eval=init"
+    }
+  ],
+  "reel_frame_modes": [
+    {
+      "id": "letterbox_16x9",
+      "box_w": 1080,
+      "box_h": 608,
+      "box_y": 656,
+      "brand_y": 594,
+      "sub_y": 1328
+    },
+    {
+      "id": "anamorphic_scope",
+      "box_w": 1080,
+      "box_h": 480,
+      "box_y": 710,
+      "brand_y": 648,
+      "sub_y": 1260
+    },
+    {
+      "id": "tall_editorial",
+      "box_w": 1080,
+      "box_h": 720,
+      "box_y": 590,
+      "brand_y": 532,
+      "sub_y": 1378
+    }
+  ]
+}

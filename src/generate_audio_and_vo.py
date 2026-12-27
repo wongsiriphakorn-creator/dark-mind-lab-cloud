@@ -259,6 +259,10 @@ def main():
     manifest = {
         "episode_id": script["episode_id"],
         "topic_category": script.get("topic_category", "psychology"),
+        "hook_style": script.get("hook_style", "pain_diagnosis"),
+        "story_structure": script.get("story_structure", "5_hidden_traps"),
+        "color_mood": script.get("color_mood") or {},
+        "reel_frame_mode": script.get("reel_frame_mode") or {},
         "theme_index": int(script.get("theme_index", 0) or 0),
         "music_key_index": int(script.get("music_key_index", 0) or 0),
         "youtube_title": script["youtube_title"],

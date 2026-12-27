@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 QUEUE_PATH = ROOT / "episodes_queue.json"
 LOG_PATH = ROOT / "published_log.json"
 AFFILIATE_PATH = ROOT / "affiliate_catalog.json"
+PLAYBOOK_PATH = ROOT / "viral_playbook.json"
 BUILD_DIR = ROOT / "build"
 BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -178,24 +179,45 @@ def generate_full_script(ep: dict) -> dict:
     ep_id = ep["episode_id"]
     topic = ep["topic"]
     angle = ep["angle"]
+    ep_num_m = re.search(r"(\d+)", ep_id)
+    ep_num = int(ep_num_m.group(1)) if ep_num_m else 2
+
+    pb = json.loads(PLAYBOOK_PATH.read_text(encoding="utf-8")) if PLAYBOOK_PATH.exists() else {}
+    hooks = pb.get("hook_formulas") or []
+    structs = pb.get("story_structures") or []
+    moods = pb.get("color_moods") or []
+    frames = pb.get("reel_frame_modes") or []
+    ctas = pb.get("share_ctas") or []
+
+    hook_pick = hooks[ep_num % len(hooks)] if hooks else {"id": "pain_diagnosis", "name": "Diagnosis Hook", "instruction": "Open immediately with a sharp relatable pain hook."}
+    struct_pick = structs[(ep_num // 1) % len(structs)] if structs else {"id": "5_hidden_traps", "name": "5 Hidden Traps", "instruction": "Ch1 Hook -> Ch2-6 five psychological mechanisms -> Ch7 defense."}
+    mood_pick = moods[ep_num % len(moods)] if moods else {"id": "midnight_amber", "accent": "#F59E0B", "ffmpeg_grade": "eq=contrast=1.08:saturation=0.72:brightness=-0.04,colorbalance=rs=0.04:gs=0.01:bs=-0.04,vignette=PI/4.5:eval=init"}
+    frame_pick = frames[ep_num % len(frames)] if frames else {"id": "letterbox_16x9", "box_w": 1080, "box_h": 608, "box_y": 656, "brand_y": 594, "sub_y": 1328}
+    cta_pick = ctas[ep_num % len(ctas)] if ctas else "กดเซฟคลิปนี้ไว้เตือนสติ หรือแชร์ให้คนที่คุณเป็นห่วงดูนะครับ"
 
     system_prompt = (
-        "You are the lead Thai scriptwriter for the adult Dark Psychology Noir documentary channel "
+        "You are the lead Thai scriptwriter for the high-retention adult psychology & mindset documentary channel "
         "'รหัสจิตวิทยา - Dark Mind Lab' (target audience: Thai working adults aged 22-45, Netflix/Vox dark documentary style, "
-        "sharp, intelligent, suspenseful, zero childish tone). "
+        "deeply relatable, zero robotic clichés, engineered for high watch-time, saves, and shares). "
         "You ALWAYS return ONLY strictly valid JSON with no markdown fences and no commentary."
     )
 
-    user_prompt = f"""Write a complete 5-minute (~310-340 seconds spoken) Thai Dark Psychology documentary episode for:
+    user_prompt = f"""Write a complete 5-minute (~310-340 seconds spoken) Thai Dark Psychology / Mindset documentary episode for:
 - Episode ID: {ep_id}
 - Topic: {topic}
 - Core Concepts to Cover: {angle}
 
+MANDATORY ANTI-MONOTONY VIRAL PLAYBOOK FOR THIS EPISODE (Do NOT repeat generic formulas!):
+- **Opening 3-Second Hook Formula ({hook_pick['name']}):** {hook_pick['instruction']}
+- **NEVER** start with "สวัสดีครับ วันนี้เราจะมา..." — hit the psychological Hook on the very first second!
+- **Storytelling Arc ({struct_pick['name']}):** {struct_pick['instruction']}
+- **Share Trigger:** Include at least ONE hauntingly relatable, quotable 'mirror truth' line that makes viewers want to Save or Share to a friend, and weave in this natural closing CTA: "{cta_pick}"
+
 Requirements:
-1. Exactly 7 chapters:
-   - Chapter 1: Hook (relatable adult scenario + reveal why their brain gets hijacked)
-   - Chapters 2 to 6: 5 distinct psychological tactics / mechanisms (each with a crisp English/Thai concept name, vivid real-life adult Thai example, and research insight)
-   - Chapter 7: Practical Defense Rule + strong CTA asking viewers to comment 1-5, save the video, and follow '@รหัสจิตวิทยา - Dark Mind Lab'
+1. Exactly 7 chapters following the chosen Storytelling Arc above:
+   - Chapter 1: Magnetic 3-Second Hook (using {hook_pick['name']}) + open curiosity loop
+   - Chapters 2 to 6: 5 distinct, fresh psychological mechanisms / signs / myth-reversals (vivid real Thai adult life examples, zero filler)
+   - Chapter 7: Actionable Defense/Mindset Rule + sharp share-trigger closing (no rambling outro!)
 2. Spoken Thai (`text`) for each chapter:
    - Natural Bangkok adult documentary narrator style using "คุณ" and polite "ครับ"
    - 125-155 Thai words per chapter (so all 7 chapters total ~5 minutes of smooth speech!)
@@ -244,19 +266,22 @@ Return ONLY this exact JSON schema:
             chapters = script.get("chapters", [])
             if len(chapters) != 7:
                 raise ValueError(f"Expected 7 chapters, got {len(chapters)}")
-            # Deterministic per-episode visual theme & music key variation (zero repetition!)
-            ep_num_m = re.search(r"(\d+)", ep_id)
-            ep_num = int(ep_num_m.group(1)) if ep_num_m else 2
+            # Deterministic per-episode visual mood, framing, hook & music key rotation (360 non-repeating combos!)
             script["theme_index"] = ep_num % 4
             script["music_key_index"] = ep_num % 4
+            script["hook_style"] = hook_pick["id"]
+            script["story_structure"] = struct_pick["id"]
+            script["color_mood"] = mood_pick
+            script["reel_frame_mode"] = frame_pick
+            ep_accent = mood_pick.get("accent", "#F59E0B")
 
             # Bind deterministic visual archetypes & sanitize speech
             for idx, (cid, vis, accent, sfx) in enumerate(VISUAL_ARCHETYPES):
                 ch = chapters[idx]
                 ch["id"] = cid
                 ch["visual"] = vis
-                ch["accent"] = accent
-                ch["title_hl_color"] = accent
+                ch["accent"] = "#10B981" if idx == 6 else ep_accent
+                ch["title_hl_color"] = ch["accent"]
                 ch["sfx"] = sfx
                 ch["text"] = clean_spoken_thai(ch["text"])
                 if not ch.get("title_hl") or ch["title_hl"] not in ch.get("title", ""):

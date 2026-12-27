@@ -19,6 +19,7 @@ AUDIO_DIR = BUILD_DIR / "audio"
 CLIPS_DIR = BUILD_DIR / "clips"
 FONTS_DIR = ROOT / "fonts"
 AFFILIATE_PATH = ROOT / "affiliate_catalog.json"
+PLAYBOOK_PATH = ROOT / "viral_playbook.json"
 LOG_PATH = ROOT / "mission_reels_log.json"
 
 GEMINI_CLI = shutil.which("gemini-api") or str(Path.home() / ".local" / "bin" / "gemini-api")
@@ -33,6 +34,7 @@ from fetch_broll import (  # noqa: E402
 )
 from render_video_and_thumb import (  # noqa: E402
     CINEMA_GRADE,
+    hex_to_ass_c,
     make_fallback_photo_clip,
     normalize_video_slice,
 )
@@ -133,17 +135,35 @@ def pick_book(catalog: dict, reel_num: int) -> dict:
     return all_books[(reel_num - 1) % len(all_books)]
 
 
-def generate_mission_script(reel_id: str, book: dict, past_titles: list[str]) -> dict:
+def load_reel_variety(reel_num: int) -> tuple[dict, dict, dict, str]:
+    pb = json.loads(PLAYBOOK_PATH.read_text(encoding="utf-8")) if PLAYBOOK_PATH.exists() else {}
+    hooks = pb.get("hook_formulas") or [{"id": "pain_diagnosis", "name": "Diagnosis Hook", "instruction": "Open with a sharp relatable pain hook in 3 seconds."}]
+    moods = pb.get("color_moods") or [{"id": "midnight_amber", "accent": "#F59E0B", "ffmpeg_grade": CINEMA_GRADE}]
+    frames = pb.get("reel_frame_modes") or [{"id": "letterbox_16x9", "box_w": 1080, "box_h": 608, "box_y": 656, "brand_y": 594, "sub_y": 1328}]
+    ctas = pb.get("share_ctas") or ["กดเซฟไว้เตือนตัวเอง หรือส่งต่อให้คนที่คุณเป็นห่วงดูนะครับ"]
+    return (
+        hooks[(reel_num - 1) % len(hooks)],
+        moods[(reel_num - 1) % len(moods)],
+        frames[(reel_num - 1) % len(frames)],
+        ctas[(reel_num - 1) % len(ctas)],
+    )
+
+
+def generate_mission_script(reel_id: str, book: dict, past_titles: list[str], hook_pick: dict, share_cta: str) -> dict:
     system = (
         "You are a viral late-night introspective Thai Facebook Reels creator for 'รหัสจิตวิทยา - Dark Mind Lab'. "
-        "Write calm, deeply relatable, thought-provoking 45-55 second vertical Reels that hook adults in the FIRST 5 SECONDS "
-        "with a sharp question or psychological truth from a specific Thai psychology/finance book, then lead naturally to the tagged Shopee book. "
-        "Return ONLY raw valid JSON, no markdown."
+        "Write calm, deeply relatable, thought-provoking 45-55 second vertical Reels engineered for HIGH SHARES, SAVES, and "
+        "natural Shopee book conversion. NEVER open with 'สวัสดีครับ วันนี้เราจะมา...'. Return ONLY raw valid JSON, no markdown."
     )
     for attempt in range(5):
         prompt = f"""Write ONE 100% UNIQUE 45-55 second Facebook Reels script ({reel_id}) focused DIRECTLY on this book:
 - Book Title: {book['book_title']}
 - Category: {book['category']}
+
+MANDATORY ANTI-MONOTONY VIRAL FORMULA FOR THIS REEL:
+- **Opening 3-Second Hook ({hook_pick['name']}):** {hook_pick['instruction']}
+- Include ONE hauntingly relatable, quotable 'mirror truth' line that makes Thai adults hit Share/Save!
+- Share CTA flavor for caption: "{share_cta}"
 
 STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title/angle below:
 {json.dumps(past_titles, ensure_ascii=False)}
@@ -235,17 +255,30 @@ def render_minimalist_cinema_reel(
     video_clips: list[Path],
     fallback_photo: Path | None,
     out_mp4: Path,
+    mood_pick: dict,
+    frame_pick: dict,
 ):
     """
-    Exact viral minimalist late-night Reel layout:
-    - 1080x1920 solid #000000 black canvas
-    - Centered 16:9 real live-action HD video (1080x608 at y=656) cut calmly every ~10-13s
-    - Clean small uppercase tag above frame (DARK MIND LAB at y=594)
-    - Clean understated white Thai single-line subtitles below frame (y=1326)
-    - Subtle understated book pointer in final 6s to drive Shopee product-tag CR >= 0.78%
+    Viral minimalist cinema Reel with rotating film color mood, rotating framing geometry,
+    animated opening hook reveal, frosted mid-reel callout pill, kinetic highlighted keywords, and boom/ping SFX!
     """
     vo_dur = get_dur(vo_wav)
     total_dur = min(85.0, vo_dur + 0.8)
+
+    bw = int(frame_pick.get("box_w", 1080))
+    bh = int(frame_pick.get("box_h", 608))
+    by = int(frame_pick.get("box_y", 656))
+    brand_y = int(frame_pick.get("brand_y", by - 62))
+    sub_y = int(frame_pick.get("sub_y", by + bh + 64))
+    book_y = sub_y + 72
+    prog_y = by + bh - 3
+    rule_y = brand_y - 46
+    title_y = rule_y - 48
+    pill_top = by + 28
+    pill_bot = pill_top + 56
+    pill_mid = pill_top + 28
+    mood_grade = mood_pick.get("ffmpeg_grade") or CINEMA_GRADE
+    acc = hex_to_ass_c(mood_pick.get("accent", "#F59E0B"))
 
     seg_dir = BUILD_DIR / "reel_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
@@ -259,11 +292,11 @@ def render_minimalist_cinema_reel(
             sdur = rem if i == n - 1 else round(base_slice, 3)
             rem = max(0.3, rem - sdur)
             sp = seg_dir / f"seg_{i+1:02d}.mp4"
-            normalize_video_slice(vp, sdur, sp, 1080, 608)
+            normalize_video_slice(vp, sdur, sp, bw, bh, fade_in=(i == 0), grade=mood_grade)
             seg_paths.append(sp)
     else:
         sp = seg_dir / "seg_fb.mp4"
-        make_fallback_photo_clip(fallback_photo, total_dur, sp, 1080, 608)
+        make_fallback_photo_clip(fallback_photo, total_dur, sp, bw, bh)
         seg_paths.append(sp)
 
     concat_txt = BUILD_DIR / "reel_concat.txt"
@@ -287,48 +320,44 @@ def render_minimalist_cinema_reel(
         "Style: HookTitle,Kanit,44,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2,1,5,60,60,0,1",
         "Style: CalloutText,Kanit,28,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1",
         "Style: SubMinimal,Kanit,38,&H00FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0.5,0,5,70,70,0,1",
-        "Style: BookHint,Kanit,26,&H2090D5F5,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.5,0,1,0,0,5,70,70,0,1",
-        "Style: Vec,Kanit,20,&H000B9EF5,&H000B9EF5,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
+        f"Style: BookHint,Kanit,26,{acc},&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.5,0,1,0,0,5,70,70,0,1",
+        f"Style: Vec,Kanit,20,{acc},{acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,594)}}DARK MIND LAB",
-        # Hair-thin animated gold progress rail along bottom of 16:9 frame (y=1261..1264)
+        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,{brand_y})}}DARK MIND LAB",
         f"Dialogue: 15,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
-        f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\alpha&H40&\\bord0\\shad0\\clip(0,1260,0,1265)\\t(0,{dur_ms},\\clip(0,1260,1080,1265))\\p1}}m 0 1261 l 1080 1261 l 1080 1264 l 0 1264{{\\p0}}",
+        f"{{\\an7\\pos(0,0)\\1c{acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
     ]
 
-    # Animated opening Hook Topic Reveal (0-3.6s): expanding gold line + sliding title
     if title_clean:
         ass_lines.append(
             f"Dialogue: 16,0:00:00.05,0:00:03.60,Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\bord0\\shad0\\clip(540,542,540,550)\\t(0,360,\\clip(350,542,730,550))\\fad(120,300)\\p1}}m 350 545 l 730 545 l 730 548 l 350 548{{\\p0}}"
+            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 5})\\t(0,360,\\clip(350,{rule_y - 3},730,{rule_y + 5}))\\fad(120,300)\\p1}}m 350 {rule_y} l 730 {rule_y} l 730 {rule_y + 3} l 350 {rule_y + 3}{{\\p0}}"
         )
         ass_lines.append(
             f"Dialogue: 18,0:00:00.12,0:00:03.60,HookTitle,,0,0,0,,"
-            f"{{\\an5\\move(540,502,540,486,0,300)\\fscx96\\fscy96\\t(0,250,\\fscx100\\fscy100)\\fad(200,320)}}{title_clean}"
+            f"{{\\an5\\move(540,{title_y + 16},540,{title_y},0,300)\\fscx96\\fscy96\\t(0,250,\\fscx100\\fscy100)\\fad(200,320)}}{title_clean}"
         )
 
-    # Mid-reel Animated Key-Insight Callout Pill (glides smoothly inside top-left of cinema box at ~48% mark!)
     if callout_clean and total_dur >= 16.0:
         p0 = total_dur * 0.48
         p1 = min(total_dur - 4.0, p0 + 3.8)
         ass_lines.append(
             f"Dialogue: 16,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,680,40,746)\\t(0,300,\\clip(40,680,960,746))\\fad(150,300)\\p1}}m 40 684 l 740 684 l 740 740 l 40 740{{\\p0}}"
+            f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,{pill_top - 4},40,{pill_bot + 4})\\t(0,300,\\clip(40,{pill_top - 4},960,{pill_bot + 4}))\\fad(150,300)\\p1}}m 40 {pill_top} l 740 {pill_top} l 740 {pill_bot} l 40 {pill_bot}{{\\p0}}"
         )
         ass_lines.append(
             f"Dialogue: 17,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\bord0\\shad0\\fad(150,300)\\p1}}m 40 684 l 48 684 l 48 740 l 40 740{{\\p0}}"
+            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,300)\\p1}}m 40 {pill_top} l 48 {pill_top} l 48 {pill_bot} l 40 {pill_bot}{{\\p0}}"
         )
         ass_lines.append(
             f"Dialogue: 18,{fmt_ass_time(p0 + 0.08)},{fmt_ass_time(p1)},CalloutText,,0,0,0,,"
-            f"{{\\an4\\move(54,712,68,712,0,260)\\fad(200,300)}}{callout_clean}"
+            f"{{\\an4\\move(54,{pill_mid},68,{pill_mid},0,260)\\fad(200,300)}}{callout_clean}"
         )
 
-    # Subtle book pointer only in the final 6.5 seconds (preserves pure minimalist vibe while boosting Shopee tag clicks!)
     cta_start = max(1.0, total_dur - 6.5)
     ass_lines.append(
         f"Dialogue: 14,{fmt_ass_time(cta_start)},{fmt_ass_time(total_dur)},BookHint,,0,0,0,,"
-        f"{{\\an5\\pos(540,1400)\\fad(350,250)}}หนังสือในคลิป: {book_short}  •  ดูที่แท็กสินค้าด้านล่าง"
+        f"{{\\an5\\pos(540,{book_y})\\fad(350,250)}}หนังสือในคลิป: {book_short}  •  ดูที่แท็กสินค้าด้านล่าง"
     )
 
     caps = script.get("captions", [])
@@ -347,10 +376,10 @@ def render_minimalist_cinema_reel(
     for ci, (ctxt, kw) in enumerate(parsed_caps):
         cs, ce = cur, min(total_dur - 0.08, cur + usable * (weights[ci] / tot_w))
         cur = ce
-        styled = ctxt.replace(kw, f"{{\\b1\\1c&H0B9EF5&}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1) if (kw and kw in ctxt) else ctxt
+        styled = ctxt.replace(kw, f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1) if (kw and kw in ctxt) else ctxt
         ass_lines.append(
             f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-            f"{{\\an5\\pos(540,1328)\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled}"
+            f"{{\\an5\\pos(540,{sub_y})\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled}"
         )
 
     ass_path = Path("/tmp/mission_reel.ass")
@@ -386,7 +415,7 @@ def render_minimalist_cinema_reel(
     )
 
     fonts_esc = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
-    vf = f"pad=1080:1920:0:656:color=black,ass='{ass_path}':fontsdir='{fonts_esc}',format=yuv420p"
+    vf = f"pad=1080:1920:0:{by}:color=black,ass='{ass_path}':fontsdir='{fonts_esc}',format=yuv420p"
     subprocess.run(
         [
             FFMPEG, "-y", "-i", str(box_mp4), "-i", str(mixed_wav),
@@ -494,8 +523,9 @@ def main():
     book = pick_book(catalog, reel_num)
     past_titles = [item.get("title", "") for item in log]
 
-    print(f"Generating Real-Cinema {reel_id} (slot={slot}) for book: {book['book_title']}", flush=True)
-    script = generate_mission_script(reel_id, book, past_titles)
+    hook_pick, mood_pick, frame_pick, share_cta = load_reel_variety(reel_num)
+    print(f"Generating Real-Cinema {reel_id} (slot={slot}, hook={hook_pick['id']}, mood={mood_pick['id']}, frame={frame_pick['id']}) for book: {book['book_title']}", flush=True)
+    script = generate_mission_script(reel_id, book, past_titles, hook_pick, share_cta)
 
     generate_dark_score_and_sfx(reel_num % 4)
     vo_wav = AUDIO_DIR / "reel_vo.wav"
@@ -540,6 +570,8 @@ def main():
         video_clips=video_clips,
         fallback_photo=fallback_photo,
         out_mp4=out_mp4,
+        mood_pick=mood_pick,
+        frame_pick=frame_pick,
     )
 
     ntfy_topic = os.environ.get("NTFY_TOPIC", "").strip()
