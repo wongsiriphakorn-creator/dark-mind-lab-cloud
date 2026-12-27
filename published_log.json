@@ -42,5 +42,17 @@
     "published_at": "2026-12-27T18:47:28+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=U0ATtvgGIvg"
+  },
+  {
+    "episode_id": "EP.05",
+    "title": "EP.05: ทำไมยิ่งวิ่งตาม ยิ่งถูกมองข้าม? 5 กฎด้านมืดของความรักที่ขังคุณไว้",
+    "duration_sec": 385.894,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-28T00:26:08+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=tIpna6711QM"
   }
 ]
