@@ -30,5 +30,17 @@
     "published_at": "2026-12-26T23:48:39+07:00",
     "slot": "18:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=GvXP8airBCc"
+  },
+  {
+    "episode_id": "EP.04",
+    "title": "EP.04: 5 สัญญาณภาษากายจับโกหก ที่คนเจ้าเล่ห์ซ่อนไม่มิด",
+    "duration_sec": 418.635,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-27T18:47:28+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=U0ATtvgGIvg"
   }
 ]
