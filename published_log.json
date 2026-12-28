@@ -54,5 +54,17 @@
     "published_at": "2026-12-28T00:26:08+07:00",
     "slot": "18:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=tIpna6711QM"
+  },
+  {
+    "episode_id": "EP.06",
+    "title": "EP.06: คุณไม่ได้แพ้นิสัยตัวเอง — 5 วิธีที่แอปโซเชียลออกแบบมาขโมยเวลาและสมาธิคุณ",
+    "duration_sec": 426.054,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-28T20:58:48+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=xOoecZwhw0Y"
   }
 ]
