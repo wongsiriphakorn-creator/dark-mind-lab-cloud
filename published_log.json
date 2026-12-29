@@ -78,5 +78,17 @@
     "published_at": "2026-12-29T20:30:51+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=S9JpsXNCmsE"
+  },
+  {
+    "episode_id": "EP.08",
+    "title": "EP.08: ทำไมคนดูดีถึงได้เปรียบทั้งชีวิต? ความลับมืดของ Halo Effect",
+    "duration_sec": 410.773,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-30T01:36:27+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=znipe_Nx3-o"
   }
 ]
