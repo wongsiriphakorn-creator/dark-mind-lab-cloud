@@ -66,5 +66,17 @@
     "published_at": "2026-12-28T20:58:48+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=xOoecZwhw0Y"
+  },
+  {
+    "episode_id": "EP.07",
+    "title": "EP.07: 5 จิตวิทยาการต่อรอง ที่ทำให้คนอื่นยอมตกลง โดยไม่รู้ตัว",
+    "duration_sec": 447.539,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-29T20:30:51+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=S9JpsXNCmsE"
   }
 ]
