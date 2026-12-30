@@ -102,5 +102,17 @@
     "published_at": "2026-12-30T19:32:39+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=3KiWghwLoC0"
+  },
+  {
+    "episode_id": "EP.10",
+    "title": "EP.10: จิตวิทยาความกลัว ทำไมข่าวร้ายดึงดูดสมองได้มากกว่าข่าวดี 5 เท่า? | รหัสจิตวิทยา",
+    "duration_sec": 415.389,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-31T01:18:48+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=ilFhVbBtB-0"
   }
 ]
