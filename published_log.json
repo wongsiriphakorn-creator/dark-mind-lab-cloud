@@ -126,5 +126,17 @@
     "published_at": "2026-12-31T20:06:26+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=hCNbodWrVxY"
+  },
+  {
+    "episode_id": "EP.12",
+    "title": "EP.12: จิตวิทยาการโน้มน้าว 5 คำพูดสั้นๆ ที่เปลี่ยนคำว่า 'ไม่' ให้เป็น 'ตกลง'",
+    "duration_sec": 382.149,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2027-01-01T01:25:43+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=BAsMSiMVpjA"
   }
 ]
