@@ -114,5 +114,17 @@
     "published_at": "2026-12-31T01:18:48+07:00",
     "slot": "18:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=ilFhVbBtB-0"
+  },
+  {
+    "episode_id": "EP.11",
+    "title": "EP.11: 5 กับดักจิตวิทยาบัตรเครดิตและผ่อน 0% ที่ขังคนทำงานไว้ในหนี้ไม่รู้จบ",
+    "duration_sec": 381.858,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2026-12-31T20:06:26+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=hCNbodWrVxY"
   }
 ]
