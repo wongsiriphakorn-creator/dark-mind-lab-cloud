@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "reel_id": "MR.001",
+    "title": "รีบอธิบายเวลาคนเงียบใส่ = โดนคุมเกม",
+    "book_title": "จิตวิทยาสายดาร์ก (Dr. Hiro / สำนักพิมพ์วีเลิร์น WeLearn)",
+    "category": "dark_psychology",
+    "slot": "16:30",
+    "mp4_url": "https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud/releases/download/mission-reels-2027-01/20270101_MR001_dark_psychology.mp4",
+    "created_at": "2027-01-01T00:19:07+07:00"
+  }
+]
