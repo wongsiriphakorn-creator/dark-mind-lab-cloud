@@ -138,5 +138,17 @@
     "published_at": "2027-01-01T01:25:43+07:00",
     "slot": "18:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=BAsMSiMVpjA"
+  },
+  {
+    "episode_id": "EP.13",
+    "title": "EP.13: 5 กลโกงจิตวิทยาแก๊งคอลเซ็นเตอร์ ที่ทำให้คนฉลาดยังโอนเงินหมดบัญชี | รหัสจิตวิทยา",
+    "duration_sec": 439.518,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2027-01-01T20:33:37+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=9YqOKj_nO-o"
   }
 ]
