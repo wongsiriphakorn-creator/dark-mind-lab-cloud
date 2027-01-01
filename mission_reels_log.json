@@ -25,5 +25,14 @@
     "slot": "08:00",
     "mp4_url": "https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud/releases/download/mission-reels-2027-01/20270101_MR003_workplace_power.mp4",
     "created_at": "2027-01-01T14:41:34+07:00"
+  },
+  {
+    "reel_id": "MR.004",
+    "title": "ยอมเพราะกลัวอึดอัด สุดท้ายเสียใจเอง",
+    "book_title": "ศิลปะการเจรจาต่อรอง The Art of Negotiation (นายอินทร์)",
+    "category": "negotiation_persuasion",
+    "slot": "10:30",
+    "mp4_url": "https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud/releases/download/mission-reels-2027-01/20270101_MR004_negotiation_persuasion.mp4",
+    "created_at": "2027-01-01T18:26:44+07:00"
   }
 ]
