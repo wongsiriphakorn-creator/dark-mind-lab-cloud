@@ -540,11 +540,12 @@ def prune_old_assets(repo: str, token: str, release: dict, keep_days: int = 7):
             continue
 
 
-def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, caption: str, book: dict, mp4_url: str, silent: bool = False):
+def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, caption: str, book: dict, mp4_url: str, silent: bool = False, has_ai_photo: bool = False):
     body_lines = [
         f"🎬 {title}",
         "",
         f"🏷️ ติดแท็ก Shopee (1 ชิ้น): {book['book_title']}",
+        *(["🤖 เปิดสวิตช์ 'AI Info / ข้อมูล AI' ตอนโพสต์ด้วยนะครับ (กัน Meta ลดการมองเห็น)"] if has_ai_photo else []),
         "",
         "📋 แคปชันพร้อม Copy:",
         caption,
@@ -690,7 +691,8 @@ def main():
     now_send_bkk = datetime.datetime.now(BKK_TZ)
     actual_time_str = now_send_bkk.strftime("%H:%M")
     is_quiet_hours = now_send_bkk.hour >= 22 or now_send_bkk.hour < 7
-    send_ntfy_push(ntfy_topic, reel_id, actual_time_str, script["title"], script["facebook_caption"], book, mp4_url, silent=is_quiet_hours)
+    has_ai_photo = any(b.get("visual_mode") == "ai_photo" and b.get("ai_image") for b in beats)
+    send_ntfy_push(ntfy_topic, reel_id, actual_time_str, script["title"], script["facebook_caption"], book, mp4_url, silent=is_quiet_hours, has_ai_photo=has_ai_photo)
 
     log.append({
         "reel_id": reel_id,

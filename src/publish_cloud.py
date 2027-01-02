@@ -107,6 +107,12 @@ def upload_youtube_direct(access_token: str, manifest: dict) -> dict:
         "X-Upload-Content-Length": str(file_size),
         "X-Upload-Content-Type": "video/mp4",
     }
+    has_ai_photo = any(
+        (b.get("visual_mode") == "ai_photo")
+        and bool(b.get("ai_image_16x9") or b.get("ai_image_9x16") or b.get("ai_image"))
+        for ch in (manifest.get("chapters") or [])
+        for b in (ch.get("beats") or [])
+    )
     metadata = {
         "snippet": {
             "title": str(manifest["youtube_title"]).strip()[:100],
@@ -119,11 +125,13 @@ def upload_youtube_direct(access_token: str, manifest: dict) -> dict:
         "status": {
             "privacyStatus": "public",
             "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": has_ai_photo,
             "embeddable": True,
             "publicStatsViewable": True,
             "license": "youtube",
         },
     }
+    print(f"[YouTube Disclosure] containsSyntheticMedia={has_ai_photo}", flush=True)
     init_resp = requests.post(
         "https://www.googleapis.com/upload/youtube/v3/videos",
         params={"uploadType": "resumable", "part": "snippet,status", "notifySubscribers": "true"},
