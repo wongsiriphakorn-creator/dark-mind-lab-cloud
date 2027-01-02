@@ -70,5 +70,14 @@
     "slot": "10:30",
     "mp4_url": "https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud/releases/download/mission-reels-2027-01/20270102_MR008_dark_psychology.mp4",
     "created_at": "2027-01-02T10:26:13+07:00"
+  },
+  {
+    "reel_id": "MR.009",
+    "title": "ความลับจิตวิทยา ทำไมยิ่งอวดยิ่งเหนื่อย",
+    "book_title": "The Psychology of Money : จิตวิทยาว่าด้วยเงิน (SE-ED)",
+    "category": "money_finance",
+    "slot": "10:30",
+    "mp4_url": "https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud/releases/download/mission-reels-2027-01/20270102_MR009_money_finance.mp4",
+    "created_at": "2027-01-02T10:39:06+07:00"
   }
 ]
