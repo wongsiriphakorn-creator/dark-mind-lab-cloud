@@ -1,11 +1,8 @@
 name: Dark Mind Lab — Daily 12:00 & 18:00 Cloud Publisher
 
 on:
-  schedule:
-    # 11:40 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 (~12m) -> publishes ~11:55-12:00 Bangkok
-    - cron: "40 4 * * *"
-    # 17:40 Asia/Bangkok (UTC+7) -> renders dual 16:9 + 9:16 (~12m) -> publishes ~17:55-18:00 Bangkok
-    - cron: "40 10 * * *"
+  # Triggered at exact Bangkok times (11:50 & 17:50 BKK -> publishes ~12:00 & ~18:00)
+  # via Google Apps Script workflow_dispatch (0-delay vs GitHub cron's 7-8h queue delay!)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -25,6 +22,11 @@ on:
         description: "Optional specific episode ID (e.g. EP.02); blank = next pending"
         required: false
         default: ""
+        type: string
+      slot:
+        description: "Scheduled Bangkok slot label (12:00-BKK / 18:00-BKK)"
+        required: false
+        default: "manual"
         type: string
 
 permissions:
@@ -96,7 +98,7 @@ jobs:
           STAGING_TOKEN: ${{ secrets.STAGING_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           TARGETS: ${{ github.event.inputs.targets || 'youtube,facebook' }}
-          PUBLISH_SLOT: ${{ github.event.schedule == '40 4 * * *' && '12:00-BKK' || (github.event.schedule == '40 10 * * *' && '18:00-BKK' || 'manual') }}
+          PUBLISH_SLOT: ${{ github.event.inputs.slot || 'manual' }}
         run: python3 src/publish_cloud.py
 
       - name: Commit updated episode queue & publish log
