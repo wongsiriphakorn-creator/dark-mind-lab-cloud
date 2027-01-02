@@ -76,12 +76,14 @@ jobs:
           GEMINI_NO_KEYRING: "true"
         run: python3 src/generate_audio_and_vo.py
 
-      - name: Fetch AI-Verified Scene-Aligned HD Video B-Roll (Pixabay + Gemini Judge)
+      - name: Fetch Triple-Hybrid Visuals (Pixabay Real HD + Cloudflare AI Cinema & 2D Cartoon)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_NO_KEYRING: "true"
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: python3 src/fetch_broll.py
 
       - name: Render Dual 16:9 YouTube + 9:16 Facebook Videos & Thumbnail

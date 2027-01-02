@@ -28,6 +28,7 @@ FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 
 sys.path.insert(0, str(ROOT / "src"))
+from ai_visuals import animate_ai_image_clip, generate_cf_image, has_cloudflare_ai  # noqa: E402
 from fetch_broll import (  # noqa: E402
     CATEGORY_FALLBACKS,
     fetch_scene_aligned_clips,
@@ -184,10 +185,17 @@ STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title below:
 OPENDURIAN FAST-CUT BEAT-BY-BEAT STRUCTURE (CRITICAL!):
 - Break the entire 45-55s Reel into **10 to 12 short chronological beats** (~4 seconds each!).
 - Concatenate all `caption` lines cleanly into a natural, fluent 115-145 word Thai narration (`speech`, with numbers spelled out in Thai words and 2 `<short pause>` tags, ZERO markdown symbols).
+- **TRIPLE-HYBRID VISUAL MIX (ALL 3 FORMATS IN ONE REEL!):** Across the 10-12 beats:
+  * **Beat 1 MUST be `"visual_mode": "real_video"`** for instant moving live-action hook!
+  * **1 beat** MUST be `"visual_mode": "ai_photo"` (relatable emotional Thai adult cinema scene, e.g. scrolling phone in bed at night, tense Bangkok cafe talk, subtle body language) with vivid English `"ai_prompt"` (NO text!).
+  * **2 beats** MUST be `"visual_mode": "ai_cartoon"` (crystal-clear 2D editorial cartoon psychology metaphors/diagrams — e.g. puppet strings, glowing brain hack, smiling mask hiding cold eyes, feet pointing to exit door) with vivid English `"ai_prompt"` (NO text!).
+  * **All remaining beats (7-9 beats)** are `"visual_mode": "real_video"` (Pixabay real HD footage, ending with `"open book"` / `"reading book"` on the final book beat!).
 - For EACH beat object in `beats`:
   1. `"caption"`: crisp single-line Thai phrase matching that exact 4s spoken beat (max 28 chars)
   2. `"pop_word"`: 1-3 punchy Thai highlight words from `caption` (max 14 chars) to pop HUGE in yellow mid-screen! (Use `""` on 3-4 softer beats so punch words stand out!)
-  3. `"visual_query"`: **EXACTLY 2 simple concrete English words** that Pixabay actually has real film footage of, LITERALLY matching what THAT 4s beat says! (e.g. `"human eye"`, `"office meeting"`, `"cafe conversation"`, `"smartphone night"`, `"man thinking"`, `"couple talking"`, `"counting money"`, `"walking city"`, and on the final 1-2 beats about the book -> `"open book"` / `"reading book"`!).
+  3. `"visual_mode"`: `"real_video"` | `"ai_photo"` | `"ai_cartoon"` (EXACTLY 1 `"ai_photo"` + 2 `"ai_cartoon"`, rest `"real_video"`!)
+  4. `"visual_query"`: **EXACTLY 2 simple concrete English words** that Pixabay actually has real film footage of, LITERALLY matching what THAT 4s beat says! (Required on EVERY beat as fallback too: e.g. `"human eye"`, `"office meeting"`, `"cafe conversation"`, `"smartphone night"`, `"man thinking"`, `"couple talking"`, `"counting money"`, `"walking city"`, `"open book"`.)
+  5. `"ai_prompt"`: vivid 1-sentence English visual scene prompt ONLY when `visual_mode` is `"ai_photo"` or `"ai_cartoon"` (otherwise `""`).
 
 Return ONLY this JSON:
 {{
@@ -195,9 +203,10 @@ Return ONLY this JSON:
   "title_hl": "exact 2-3 word substring of title to highlight in yellow",
   "speech": "115-145 spoken Thai words with <short pause> ending with book CTA + 1-word comment prompt",
   "beats": [
-    {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_query": "human eye"}},
-    {{"caption": "short phrase 2", "pop_word": "", "visual_query": "cafe conversation"}},
-    {{"caption": "กดดูหนังสือที่แท็กด้านล่างครับ", "pop_word": "แท็กด้านล่าง", "visual_query": "open book"}}
+    {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_mode": "real_video", "visual_query": "human eye", "ai_prompt": ""}},
+    {{"caption": "short phrase 2", "pop_word": "คำเน้น2", "visual_mode": "ai_photo", "visual_query": "cafe conversation", "ai_prompt": "A 30-year-old Thai corporate worker smiling politely across a cafe table while feet angle toward the exit door"}},
+    {{"caption": "short phrase 3", "pop_word": "คำเน้น3", "visual_mode": "ai_cartoon", "visual_query": "man thinking", "ai_prompt": "A 2D cartoon colleague lifting a happy paper mask to reveal cold scheming eyes underneath"}},
+    {{"caption": "กดดูหนังสือที่แท็กด้านล่างครับ", "pop_word": "แท็กด้านล่าง", "visual_mode": "real_video", "visual_query": "open book", "ai_prompt": ""}}
   ],
   "facebook_caption": "2 sharp Thai lines + 1-word binary comment question + 4 hashtags (NO external Lazada/TikTok links!)"
 }}"""
@@ -208,6 +217,36 @@ Return ONLY this JSON:
             data["speech"] = clean_speech(data["speech"])
             if not data.get("title_hl") or data["title_hl"] not in title:
                 data["title_hl"] = title[-min(12, len(title)):]
+            # Enforce exact Triple-Hybrid budget: max 1 ai_photo + 2 ai_cartoon per Mission Reel (15 AI imgs/day total!)
+            beats = data["beats"]
+            p_cnt, c_cnt = 0, 0
+            for bi, b in enumerate(beats):
+                vm = str(b.get("visual_mode") or "real_video").strip().lower()
+                if vm not in ("real_video", "ai_photo", "ai_cartoon") or bi == 0 or bi == len(beats) - 1:
+                    vm = "real_video"
+                if vm == "ai_photo":
+                    if p_cnt >= 1:
+                        vm = "real_video"
+                    else:
+                        p_cnt += 1
+                elif vm == "ai_cartoon":
+                    if c_cnt >= 2:
+                        vm = "real_video"
+                    else:
+                        c_cnt += 1
+                b["visual_mode"] = vm
+                b["ai_prompt"] = str(b.get("ai_prompt") or "").strip() if vm != "real_video" else ""
+            if p_cnt == 0 and len(beats) >= 4:
+                beats[2]["visual_mode"] = "ai_photo"
+                beats[2]["ai_prompt"] = f"Relatable 30-year-old Thai adult in modern Bangkok experiencing {title}, moody dramatic lighting"
+            if c_cnt == 0 and len(beats) >= 7:
+                beats[5]["visual_mode"] = "ai_cartoon"
+                beats[5]["ai_prompt"] = f"Expressive 2D cartoon psychology metaphor illustrating {title} with bold outlines and glowing yellow accents"
+            if c_cnt < 2 and len(beats) >= 8:
+                t_idx = 6 if beats[6].get("visual_mode") == "real_video" else 4
+                if beats[t_idx].get("visual_mode") == "real_video":
+                    beats[t_idx]["visual_mode"] = "ai_cartoon"
+                    beats[t_idx]["ai_prompt"] = f"2D cartoon brain mechanism diagram showing the hidden psychological trigger behind {title}"
             return data
         print(f"[Dedup/Validate Retry {attempt+1}] Retrying Reel script: {title}", flush=True)
     raise RuntimeError("Could not generate a unique OpenDurian Mission Reel script after 5 attempts.")
@@ -294,6 +333,7 @@ def render_opendurian_mission_reel(
         rem = max(0.2, rem - dur)
         vp = video_clips[i % len(video_clips)] if video_clips else None
         off = 0.3 if i < len(video_clips) else 4.2
+        ai_p = Path(b["ai_image"]) if b.get("ai_image") and Path(b["ai_image"]).exists() else None
         scheduled.append({
             "idx": i,
             "start": cur,
@@ -301,6 +341,8 @@ def render_opendurian_mission_reel(
             "duration": dur,
             "caption": esc_ass(b.get("caption", "")),
             "pop_word": esc_ass(b.get("pop_word", "")),
+            "visual_mode": str(b.get("visual_mode") or "real_video"),
+            "ai_image": ai_p,
             "video": vp,
             "offset": off,
         })
@@ -310,14 +352,21 @@ def render_opendurian_mission_reel(
     seg_dir.mkdir(parents=True, exist_ok=True)
     seg_paths: list[Path] = []
     tasks = []
+    ai_moves = ("push_in", "slow_pan_right", "pull_out")
+    ai_c = 0
     for b in scheduled:
         sp = seg_dir / f"seg_{b['idx']+1:02d}.mp4"
         seg_paths.append(sp)
-        tasks.append((b["video"], fallback_photo, b["duration"], sp, mood_grade, b["offset"]))
+        mv = ai_moves[ai_c % len(ai_moves)]
+        if b["ai_image"] and b["visual_mode"] in ("ai_photo", "ai_cartoon"):
+            ai_c += 1
+        tasks.append((b["video"], b["ai_image"], b["visual_mode"], mv, fallback_photo, b["duration"], sp, mood_grade, b["offset"]))
 
     def _run_slice(item):
-        vp, fb, dur, sp, gr, off = item
-        if vp and vp.exists():
+        vp, ai_img, vm, mv, fb, dur, sp, gr, off = item
+        if ai_img and ai_img.exists() and vm in ("ai_photo", "ai_cartoon"):
+            animate_ai_image_clip(ai_img, dur, sp, W, H, style=vm, move=mv, fps=FPS)
+        elif vp and vp.exists():
             normalize_video_slice(vp, dur, sp, W, H, fade_in=False, grade=gr, start_offset=off)
         else:
             make_fallback_photo_clip(fb, dur, sp, W, H)
@@ -557,6 +606,29 @@ def main():
         beat_contexts=beat_contexts,
         allow_portrait=True,  # Full-Screen 9:16 accepts crisp portrait & landscape HD clips!
     )
+
+    # Triple-Hybrid AI Visuals (1x ai_photo + 2x ai_cartoon in native 768x1344 = 3 free Cloudflare imgs/Reel!)
+    if has_cloudflare_ai():
+        ai_dir = BUILD_DIR / "ai_scenes"
+        ai_dir.mkdir(parents=True, exist_ok=True)
+        ai_ok = 0
+        for bi, b in enumerate(beats):
+            vm = str(b.get("visual_mode") or "real_video").strip().lower()
+            if vm not in ("ai_photo", "ai_cartoon"):
+                continue
+            prompt = str(b.get("ai_prompt") or "").strip() or f"{script.get('title', '')} - {b.get('caption', '')}"
+            p_img = generate_cf_image(
+                prompt=prompt,
+                style=vm,
+                out_path=ai_dir / f"{reel_id.replace('.', '')}_b{bi+1:02d}_{vm}.jpg",
+                width=768,
+                height=1344,
+                seed=reel_num * 100 + bi * 11,
+            )
+            if p_img:
+                b["ai_image"] = str(p_img)
+                ai_ok += 1
+        print(f"[Triple-Hybrid Reel] Generated {ai_ok} native 9:16 Cloudflare AI scenes for {reel_id}", flush=True)
 
     fallback_photo = None
     if not video_clips:

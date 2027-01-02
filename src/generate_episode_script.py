@@ -227,12 +227,18 @@ Requirements:
    - Spell out numbers in spoken Thai words inside `text` (e.g., "เจ็ดสิบแปดเปอร์เซ็นต์", "ยี่สิบสี่ชั่วโมง") so TTS reads fluently with zero glitches!
    - Include 2-3 `<short pause>` tags per chapter at dramatic beats.
    - NO markdown symbols (`**`, `#`, `*`), NO parentheses, NO brackets inside `text`.
-3. **OPENDURIAN FAST-CUT BEAT-BY-BEAT SYNC (`beats`):**
-   - Break EACH chapter's spoken `text` chronologically into **8 short 4-5 second beats** (`beats` array of 8 objects) so every single spoken sentence cuts IMMEDIATELY to a matching real-life video clip + dual-layer kinetic Thai caption!
+3. **TRIPLE-HYBRID OPENDURIAN FAST-CUT BEAT-BY-BEAT SYNC (`beats`):**
+   - Break EACH chapter's spoken `text` chronologically into **8 short 4-5 second beats** (`beats` array of 8 objects) so every single spoken sentence cuts IMMEDIATELY to a matching visual + dual-layer kinetic Thai caption!
+   - **TRIPLE-HYBRID VISUAL MIX PER CHAPTER (CRITICAL!):** Across the 8 beats of EACH chapter, combine ALL 3 visual formats intentionally:
+     * **5-6 beats (`"visual_mode": "real_video"`):** Everyday live-action movement from Pixabay (always use `"real_video"` on Beat 1 of Chapter 1 for instant motion!).
+     * **1 beat (`"visual_mode": "ai_photo"`):** High-emotion relatable Thai adult cinema scene (e.g., lying in bed scrolling phone at night, office meeting tension, subtle body language under table, dramatic reveal) — write a vivid English `"ai_prompt"` (describe Thai adult subject, expression, setting, lighting; NO text inside image!).
+     * **1 beat (`"visual_mode": "ai_cartoon"`):** Crystal-clear 2D editorial cartoon psychology metaphor/diagram (e.g., shadowy puppet-master pulling golden strings, glowing emotional brain pulled by a magnet, smiling mask hiding cold eyes, cartoon feet pointing to exit door, emerald energy shield blocking toxic arrows) — write a vivid English `"ai_prompt"` (describe 2D cartoon characters/objects and visual metaphor clearly; NO text or speech words inside image!).
    - Each beat object MUST contain:
      - `"caption"`: short natural Thai subtitle phrase matching that exact 4-5s beat (max 30 chars)
      - `"pop_word"`: 1-3 punchy Thai highlight words from `caption` (max 14 chars, e.g. `"แฮ็กสมอง"`, `"ปลายเท้าชี้"`, `"โดนเอาเปรียบ"`) that pop BIG in bright yellow mid-screen! (Leave `""` on calm connective beats so pops feel impactful on ~60% of beats.)
-     - `"visual_query"`: **EXACTLY 2 simple concrete visual English words** that Pixabay actually has real film footage of, LITERALLY depicting what that beat says! (GOOD: `"business meeting"`, `"office laptop"`, `"human eye"`, `"man thinking"`, `"cafe conversation"`, `"counting money"`, `"credit card"`, `"smartphone night"`, `"couple talking"`, `"shopping mall"`, `"chess game"`, `"reading book"`, `"writing notebook"`, `"serious man"`, `"walking city"`. NEVER use unfilmable movie jargon!)
+     - `"visual_mode"`: `"real_video"` | `"ai_photo"` | `"ai_cartoon"` (EXACTLY 1 `"ai_photo"` + 1 `"ai_cartoon"` per chapter, rest `"real_video"`!)
+     - `"visual_query"`: **EXACTLY 2 simple concrete visual English words** that Pixabay actually has real film footage of, LITERALLY depicting what that beat says! (Required on EVERY beat as fallback too: e.g. `"business meeting"`, `"office laptop"`, `"human eye"`, `"man thinking"`, `"cafe conversation"`, `"counting money"`, `"credit card"`, `"smartphone night"`, `"couple talking"`, `"shopping mall"`, `"chess game"`, `"reading book"`, `"writing notebook"`, `"serious man"`, `"walking city"`.)
+     - `"ai_prompt"`: vivid 1-sentence English visual scene prompt ONLY when `visual_mode` is `"ai_photo"` or `"ai_cartoon"` (otherwise `""`).
    - Also output `topic_category`: one of `"money"`, `"workplace"`, `"relationship"`, `"negotiation"`, `"body_language"`, `"habits"`, `"marketing"`, `"psychology"`.
 
 Return ONLY this exact JSON schema:
@@ -258,8 +264,9 @@ Return ONLY this exact JSON schema:
       "style": "sharp, engaging, warm Thai adult psychology storyteller (OpenDurian How-To energy)",
       "text": "125-155 spoken Thai words with <short pause>",
       "beats": [
-        {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_query": "two words"}},
-        {{"caption": "short phrase 2", "pop_word": "", "visual_query": "two words"}}
+        {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_mode": "real_video", "visual_query": "two words", "ai_prompt": ""}},
+        {{"caption": "short phrase 2", "pop_word": "คำเน้น2", "visual_mode": "ai_photo", "visual_query": "two words", "ai_prompt": "A 30-year-old Thai corporate worker sitting across a cafe table noticing subtle tension, dramatic warm lighting"}},
+        {{"caption": "short phrase 3", "pop_word": "คำเน้น3", "visual_mode": "ai_cartoon", "visual_query": "two words", "ai_prompt": "A sly dark-suited cartoon figure pulling golden puppet strings over an unsuspecting shopper"}}
       ]
     }}
   ]
@@ -294,6 +301,34 @@ Return ONLY this exact JSON schema:
                     ch["title_hl"] = ch.get("title", "")[:10]
                 beats = ch.get("beats") or []
                 if beats:
+                    # Enforce Triple-Hybrid quota per chapter: at most 1 ai_photo + 1 ai_cartoon (fits free 95 imgs/day Cloudflare quota!)
+                    photo_used, cartoon_used = 0, 0
+                    for bi, b in enumerate(beats):
+                        vm = str(b.get("visual_mode") or "real_video").strip().lower()
+                        if vm not in ("real_video", "ai_photo", "ai_cartoon"):
+                            vm = "real_video"
+                        if idx == 0 and bi == 0:
+                            vm = "real_video"  # Frame 0 always opens with instant live motion!
+                        if vm == "ai_photo":
+                            if photo_used >= 1:
+                                vm = "real_video"
+                            else:
+                                photo_used += 1
+                        elif vm == "ai_cartoon":
+                            if cartoon_used >= 1:
+                                vm = "real_video"
+                            else:
+                                cartoon_used += 1
+                        b["visual_mode"] = vm
+                        b["ai_prompt"] = str(b.get("ai_prompt") or "").strip() if vm != "real_video" else ""
+                    # Guarantee at least 1 ai_photo and 1 ai_cartoon per chapter if model forgot
+                    if photo_used == 0 and len(beats) >= 3:
+                        beats[2]["visual_mode"] = "ai_photo"
+                        beats[2]["ai_prompt"] = f"Thai adult in modern Bangkok experiencing {ch.get('title', topic)} in a moody dramatic scene, expressive eyes"
+                    if cartoon_used == 0 and len(beats) >= 6:
+                        beats[5]["visual_mode"] = "ai_cartoon"
+                        beats[5]["ai_prompt"] = f"Clear symbolic 2D cartoon psychology metaphor illustrating {ch.get('title', topic)} with expressive characters and glowing accents"
+
                     ch["captions"] = [[str(b.get("caption", "")).strip(), str(b.get("pop_word", "")).strip()] for b in beats if str(b.get("caption", "")).strip()]
                     ch["scene_queries"] = [str(b.get("visual_query", "")).strip() for b in beats if str(b.get("visual_query", "")).strip()]
                 if not ch.get("captions"):

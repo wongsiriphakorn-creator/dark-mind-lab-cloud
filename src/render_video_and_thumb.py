@@ -5,10 +5,13 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from ai_visuals import animate_ai_image_clip  # noqa: E402
 BUILD_DIR = ROOT / "build"
 AUDIO_DIR = BUILD_DIR / "audio"
 FONTS_DIR = ROOT / "fonts"
@@ -92,6 +95,10 @@ def compute_beat_schedule(ch: dict) -> list[dict]:
         vp = vids[i % len(vids)] if vids else None
         # If cycling back to an earlier video, offset start so it shows a fresh part of the clip
         clip_offset = 0.3 if i < len(vids) else 4.5
+        # Pick native aspect AI image first if present (16x9 / 9x16), else shared 1x1 open-matte AI image
+        ai_16 = Path(b["ai_image_16x9"]) if b.get("ai_image_16x9") and Path(b["ai_image_16x9"]).exists() else None
+        ai_9 = Path(b["ai_image_9x16"]) if b.get("ai_image_9x16") and Path(b["ai_image_9x16"]).exists() else None
+        ai_sq = Path(b["ai_image"]) if b.get("ai_image") and Path(b["ai_image"]).exists() else None
         scheduled.append({
             "idx": i,
             "start": cur,
@@ -99,6 +106,9 @@ def compute_beat_schedule(ch: dict) -> list[dict]:
             "duration": dur,
             "caption": esc_ass(b.get("caption", "")),
             "pop_word": esc_ass(b.get("pop_word", "")),
+            "visual_mode": str(b.get("visual_mode") or "real_video"),
+            "ai_image_16x9": ai_16 or ai_sq,
+            "ai_image_9x16": ai_9 or ai_sq,
             "video": vp,
             "offset": clip_offset,
         })
@@ -179,6 +189,8 @@ def build_synced_montage(manifest: dict, width: int, height: int, tag: str) -> t
     tasks = []
     ordered_seg_paths: list[Path] = []
 
+    ai_moves = ("push_in", "slow_pan_right", "pull_out")
+    ai_counter = 0
     for ch_idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
         beats = compute_beat_schedule(ch)
@@ -187,12 +199,19 @@ def build_synced_montage(manifest: dict, width: int, height: int, tag: str) -> t
         for bi, b in enumerate(beats):
             out_seg = seg_dir / f"{cid}_b{bi+1:02d}.mp4"
             ordered_seg_paths.append(out_seg)
+            ai_img = b.get("ai_image_16x9") if width >= height else b.get("ai_image_9x16")
+            vm = b.get("visual_mode") or "real_video"
+            move = ai_moves[ai_counter % len(ai_moves)]
+            if ai_img and vm in ("ai_photo", "ai_cartoon"):
+                ai_counter += 1
             # NEVER fade in on frame 0:00 (ch_idx==0 and bi==0) so Cover & Hook are instant bright video!
-            tasks.append((b["video"], photo, b["duration"], out_seg, width, height, False, mood_grade, b["offset"]))
+            tasks.append((b["video"], photo, ai_img, vm, move, b["duration"], out_seg, width, height, False, mood_grade, b["offset"]))
 
     def _run_one(item):
-        vp, photo, dur, out_seg, w, h, fi, gr, off = item
-        if vp and vp.exists():
+        vp, photo, ai_img, vm, move, dur, out_seg, w, h, fi, gr, off = item
+        if ai_img and ai_img.exists() and vm in ("ai_photo", "ai_cartoon"):
+            animate_ai_image_clip(ai_img, dur, out_seg, w, h, style=vm, move=move, fps=FPS)
+        elif vp and vp.exists():
             normalize_video_slice(vp, dur, out_seg, w, h, fade_in=fi, grade=gr, start_offset=off)
         else:
             make_fallback_photo_clip(photo, dur, out_seg, w, h)

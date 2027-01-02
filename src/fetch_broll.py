@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from io import BytesIO
 from pathlib import Path
@@ -12,6 +13,8 @@ import requests
 from PIL import Image, ImageEnhance
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from ai_visuals import generate_cf_image, has_cloudflare_ai  # noqa: E402
 BUILD_DIR = ROOT / "build"
 BROLL_DIR = BUILD_DIR / "broll"
 BROLL_DIR.mkdir(parents=True, exist_ok=True)
@@ -392,6 +395,13 @@ def main():
     used_photo_urls: set[str] = set()
 
     total_videos = 0
+    total_ai_imgs = 0
+    ai_enabled = has_cloudflare_ai()
+    ai_dir = BROLL_DIR / "ai_scenes"
+    ai_dir.mkdir(parents=True, exist_ok=True)
+    if ai_enabled:
+        print("[Triple-Hybrid] Cloudflare Workers AI enabled (FLUX.2 Klein 4B — real video + ai_photo + ai_cartoon!)", flush=True)
+
     for idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
         dur = float(ch.get("duration") or 44.0)
@@ -435,8 +445,38 @@ def main():
         ch["broll_videos"] = [str(p) for p in clips]
         total_videos += len(clips)
 
+        # Triple-Hybrid AI Scene Generation (Ch1: native 16x9 + 9x16; Ch2-7: center-framed 1024x1024 -> only 16 AI imgs/ep!)
+        hero_thumb_16x9: Path | None = None
+        if ai_enabled and beats:
+            for bi, b in enumerate(beats):
+                vm = str(b.get("visual_mode") or "real_video").strip().lower()
+                if vm not in ("ai_photo", "ai_cartoon"):
+                    continue
+                prompt = str(b.get("ai_prompt") or "").strip() or f"{ch.get('title', '')} - {b.get('caption', '')}"
+                seed_base = (idx + 1) * 100 + bi * 7
+                if idx == 0:
+                    p16 = generate_cf_image(prompt, vm, ai_dir / f"{cid}_b{bi+1:02d}_{vm}_16x9.jpg", width=1344, height=768, seed=seed_base)
+                    p9 = generate_cf_image(prompt, vm, ai_dir / f"{cid}_b{bi+1:02d}_{vm}_9x16.jpg", width=768, height=1344, seed=seed_base + 1)
+                    if p16:
+                        b["ai_image_16x9"] = str(p16)
+                        total_ai_imgs += 1
+                        if vm == "ai_photo" or hero_thumb_16x9 is None:
+                            hero_thumb_16x9 = p16
+                    if p9:
+                        b["ai_image_9x16"] = str(p9)
+                        total_ai_imgs += 1
+                else:
+                    psq = generate_cf_image(prompt, vm, ai_dir / f"{cid}_b{bi+1:02d}_{vm}_1x1.jpg", width=1024, height=1024, seed=seed_base)
+                    if psq:
+                        b["ai_image"] = str(psq)
+                        total_ai_imgs += 1
+
         out_jpg = BROLL_DIR / f"{cid}.jpg"
-        if clips and extract_thumbnail_frame(clips[0], out_jpg):
+        if idx == 0 and hero_thumb_16x9 and hero_thumb_16x9.exists():
+            shutil.copy2(hero_thumb_16x9, out_jpg)
+            ch["broll_image"] = str(out_jpg)
+            print(f"[Thumbnail Hero] Using bespoke 16:9 AI Cinema Hero Shot -> {out_jpg.name}", flush=True)
+        elif clips and extract_thumbnail_frame(clips[0], out_jpg):
             ch["broll_image"] = str(out_jpg)
         else:
             raw = fetch_wikimedia_photo(FALLBACK_PHOTO_QUERIES[idx % len(FALLBACK_PHOTO_QUERIES)], used_photo_urls)
@@ -447,7 +487,7 @@ def main():
                 ch["broll_image"] = None
 
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[OK] OpenDurian Fast-Cut B-roll fetched: {total_videos} verified clips across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
+    print(f"[OK] Triple-Hybrid B-roll fetched: {total_videos} verified clips + {total_ai_imgs} AI scenes across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
 
 
 if __name__ == "__main__":
