@@ -205,9 +205,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         card_end = min(t1 - 0.3, t0 + 4.0)
 
         kicker = esc_ass(ch.get("kicker", ""))
-        title = esc_ass(ch.get("title", ""))[:32]
+        title = esc_ass(ch.get("title", ""))[:44]
         hl = esc_ass(ch.get("title_hl", ""))
-        sub = esc_ass(ch.get("sub", ""))[:38]
+        sub = esc_ass(ch.get("sub", ""))[:48]
         styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else title
 
         # Frame 0 (ch_idx==0): INSTANT visibility at 0:00:00.00 (no fade-in delay!) so Facebook's 0:00 cover & 0-2s hook POP immediately!

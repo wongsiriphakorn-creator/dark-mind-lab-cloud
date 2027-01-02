@@ -324,10 +324,10 @@ def render_minimalist_cinema_reel(
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
-    book_short = esc_ass(book["book_title"])[:34]
+    book_short = esc_ass(book["book_title"])[:38]
     dur_ms = int(round(total_dur * 1000))
-    title_clean = esc_ass(script.get("title", ""))[:32]
-    callout_clean = esc_ass(script.get("key_callout", ""))[:32]
+    title_clean = esc_ass(script.get("title", ""))[:44]
+    callout_clean = esc_ass(script.get("key_callout", ""))[:38]
 
     ass_lines = [
         f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n",
