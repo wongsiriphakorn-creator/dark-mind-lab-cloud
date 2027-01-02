@@ -114,7 +114,7 @@ def build_master_16x9_montage(manifest: dict) -> Path:
     seg_paths: list[Path] = []
     mood_grade = (manifest.get("color_mood") or {}).get("ffmpeg_grade") or CINEMA_GRADE
 
-    for ch in manifest["chapters"]:
+    for ch_idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
         ch_dur = float(ch["duration"])
         vids = [Path(v) for v in (ch.get("broll_videos") or []) if v and Path(v).exists()]
@@ -127,7 +127,8 @@ def build_master_16x9_montage(manifest: dict) -> Path:
                 sdur = rem if i == n - 1 else round(base_slice, 3)
                 rem = max(0.2, rem - sdur)
                 out_seg = seg_dir / f"{cid}_s{i+1:02d}.mp4"
-                normalize_video_slice(vp, sdur, out_seg, 1920, 1080, fade_in=(i == 0), grade=mood_grade)
+                # CRITICAL: NEVER fade from black on ch_idx==0, i==0 so Frame 0:00 is instant bright cinema (fixes 63% 2s drop-off & black covers!)
+                normalize_video_slice(vp, sdur, out_seg, 1920, 1080, fade_in=(i == 0 and ch_idx > 0), grade=mood_grade)
                 seg_paths.append(out_seg)
         else:
             out_seg = seg_dir / f"{cid}_fb.mp4"
@@ -160,16 +161,16 @@ def build_minimalist_ass_9x16(manifest: dict) -> Path:
     fm = manifest.get("reel_frame_mode") or {}
     box_h = int(fm.get("box_h", 608))
     box_y = int(fm.get("box_y", 656))
-    brand_y = int(fm.get("brand_y", box_y - 62))
-    sub_y = int(fm.get("sub_y", box_y + box_h + 64))
+    brand_y = int(fm.get("brand_y", box_y - 56))
+    sub_y = int(fm.get("sub_y", box_y + box_h + 78))
     prog_y = box_y + box_h - 3
     rule_y = brand_y - 38
-    sub_hdr_y = rule_y - 36
-    title_y = rule_y - 92
-    kicker_y = rule_y - 146
+    sub_hdr_y = rule_y - 42
+    title_y = rule_y - 114
+    kicker_y = rule_y - 186
     pill_top = box_y + 28
-    pill_bot = pill_top + 56
-    pill_mid = pill_top + 28
+    pill_bot = pill_top + 60
+    pill_mid = pill_top + 30
     mood_acc = hex_to_ass_c((manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
 
     header = f"""[Script Info]
@@ -181,12 +182,12 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Brand,Kanit,24,&H30FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1
-Style: Kicker,Kanit,26,{mood_acc},{mood_acc},&H00000000,&H00000000,1,0,0,0,100,100,2.6,0,1,0,0,5,60,60,0,1
-Style: TopicTitle,Kanit,52,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2,1,5,60,60,0,1
-Style: TopicSub,Kanit,30,&H20CBD5E1,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0,0,5,70,70,0,1
-Style: CalloutText,Kanit,28,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.6,0,1,0,0,5,40,40,0,1
-Style: SubMinimal,Kanit,38,&H00FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0.5,0,5,70,70,0,1
+Style: Brand,Kanit,24,&H35FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1
+Style: Kicker,Kanit,28,{mood_acc},{mood_acc},&H00000000,&H00000000,1,0,0,0,100,100,2.4,0,1,0,0,5,55,55,0,1
+Style: TopicTitle,Kanit,64,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2.5,1,5,50,50,0,1
+Style: TopicSub,Kanit,34,&H18E2E8F0,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0,0,5,60,60,0,1
+Style: CalloutText,Kanit,32,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1
+Style: SubMinimal,Kanit,50,&H00FFFFFF,&H00FFFFFF,&H80000000,&H00000000,1,0,0,0,100,100,0.4,0,1,1.2,0,5,55,55,0,1
 Style: Vec,Kanit,20,{mood_acc},{mood_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 
 [Events]
@@ -198,36 +199,49 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         f"{{\\an7\\pos(0,0)\\1c{mood_acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
     ]
 
-    for ch in manifest["chapters"]:
+    for ch_idx, ch in enumerate(manifest["chapters"]):
         t0, t1, vo_dur = float(ch["start"]), float(ch["end"]), float(ch["vo_duration"])
         acc = hex_to_ass_c(ch.get("accent") or (manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
         card_end = min(t1 - 0.3, t0 + 4.0)
 
         kicker = esc_ass(ch.get("kicker", ""))
-        title = esc_ass(ch.get("title", ""))[:36]
+        title = esc_ass(ch.get("title", ""))[:32]
         hl = esc_ass(ch.get("title_hl", ""))
-        sub = esc_ass(ch.get("sub", ""))[:44]
+        sub = esc_ass(ch.get("sub", ""))[:38]
         styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else title
 
-        ev.append(
-            f"Dialogue: 16,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 5})\\t(0,380,\\clip(340,{rule_y - 3},740,{rule_y + 5}))\\fad(120,320)\\p1}}m 340 {rule_y} l 740 {rule_y} l 740 {rule_y + 3} l 340 {rule_y + 3}{{\\p0}}"
-        )
-        if kicker:
+        # Frame 0 (ch_idx==0): INSTANT visibility at 0:00:00.00 (no fade-in delay!) so Facebook's 0:00 cover & 0-2s hook POP immediately!
+        if ch_idx == 0:
             ev.append(
-                f"Dialogue: 17,{fmt_ass_time(t0 + 0.08)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,"
-                f"{{\\an5\\move(540,{kicker_y + 15},540,{kicker_y},0,280)\\1c{acc}\\fad(220,300)}}{kicker}"
+                f"Dialogue: 16,0:00:00.00,{fmt_ass_time(card_end)},Vec,,0,0,0,,"
+                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(0,320)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
             )
-        if title:
+            if kicker:
+                ev.append(f"Dialogue: 17,0:00:00.00,{fmt_ass_time(card_end)},Kicker,,0,0,0,,{{\\an5\\pos(540,{kicker_y})\\1c{acc}\\fad(0,300)}}{kicker}")
+            if title:
+                ev.append(f"Dialogue: 18,0:00:00.00,{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,{{\\an5\\pos(540,{title_y})\\fad(0,320)}}{styled_title}")
+            if sub:
+                ev.append(f"Dialogue: 17,0:00:00.00,{fmt_ass_time(card_end)},TopicSub,,0,0,0,,{{\\an5\\pos(540,{sub_hdr_y})\\fad(0,320)}}{sub}")
+        else:
             ev.append(
-                f"Dialogue: 18,{fmt_ass_time(t0 + 0.14)},{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,"
-                f"{{\\an5\\move(540,{title_y + 18},540,{title_y},0,320)\\fscx96\\fscy96\\t(0,260,\\fscx100\\fscy100)\\fad(220,320)}}{styled_title}"
+                f"Dialogue: 16,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
+                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 6})\\t(0,360,\\clip(300,{rule_y - 3},780,{rule_y + 6}))\\fad(120,320)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
             )
-        if sub:
-            ev.append(
-                f"Dialogue: 17,{fmt_ass_time(t0 + 0.24)},{fmt_ass_time(card_end)},TopicSub,,0,0,0,,"
-                f"{{\\an5\\move(540,{sub_hdr_y + 14},540,{sub_hdr_y},0,300)\\fad(240,320)}}{sub}"
-            )
+            if kicker:
+                ev.append(
+                    f"Dialogue: 17,{fmt_ass_time(t0 + 0.08)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,"
+                    f"{{\\an5\\move(540,{kicker_y + 15},540,{kicker_y},0,280)\\1c{acc}\\fad(200,300)}}{kicker}"
+                )
+            if title:
+                ev.append(
+                    f"Dialogue: 18,{fmt_ass_time(t0 + 0.14)},{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,"
+                    f"{{\\an5\\move(540,{title_y + 18},540,{title_y},0,320)\\fscx96\\fscy96\\t(0,260,\\fscx100\\fscy100)\\fad(200,320)}}{styled_title}"
+                )
+            if sub:
+                ev.append(
+                    f"Dialogue: 17,{fmt_ass_time(t0 + 0.24)},{fmt_ass_time(card_end)},TopicSub,,0,0,0,,"
+                    f"{{\\an5\\move(540,{sub_hdr_y + 14},540,{sub_hdr_y},0,300)\\fad(220,320)}}{sub}"
+                )
 
         if vo_dur >= 14.0 and sub:
             pill_t0 = t0 + vo_dur * 0.44

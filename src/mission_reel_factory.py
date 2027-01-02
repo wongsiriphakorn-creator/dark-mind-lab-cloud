@@ -131,8 +131,22 @@ def get_dur(p: Path) -> float:
 
 
 def pick_book(catalog: dict, reel_num: int) -> dict:
-    all_books = [catalog["default_book"]] + list(catalog.get("books", []))
-    return all_books[(reel_num - 1) % len(all_books)]
+    """Weighted rotation favoring real-data winning categories (body_language, dark_psychology, workplace, relationships) while still covering all 7 Shopee books."""
+    by_cat = {catalog["default_book"]["category"]: catalog["default_book"]}
+    for b in catalog.get("books", []):
+        by_cat[b["category"]] = b
+    order = [
+        "body_language_lies",      # Proven #1 winner (1,037 views!)
+        "workplace_power",         # Proven #2 winner (147 views!)
+        "relationship_attraction", # Proven rising winner (83 views in hours!)
+        "dark_psychology",         # Core brand bestseller (9% commission!)
+        "body_language_lies",      # Double-weight #1 winner
+        "money_finance",
+        "habits_dopamine",
+        "negotiation_persuasion",
+    ]
+    cat = order[(reel_num - 1) % len(order)]
+    return by_cat.get(cat, catalog["default_book"])
 
 
 def load_reel_variety(reel_num: int) -> tuple[dict, dict, dict, str]:
@@ -160,10 +174,11 @@ def generate_mission_script(reel_id: str, book: dict, past_titles: list[str], ho
 - Book Title: {book['book_title']}
 - Category: {book['category']}
 
-MANDATORY ANTI-MONOTONY VIRAL FORMULA FOR THIS REEL:
-- **Opening 3-Second Hook ({hook_pick['name']}):** {hook_pick['instruction']}
-- Include ONE hauntingly relatable, quotable 'mirror truth' line that makes Thai adults hit Share/Save!
-- Share CTA flavor for caption: "{share_cta}"
+MANDATORY DATA-DRIVEN VIRAL RULES FOR THIS REEL:
+- **Opening 2-Second Hook ({hook_pick['name']}):** {hook_pick['instruction']}
+- **NO ENGLISH ACADEMIC JARGON** in title or first 3 seconds — lead with a sharp, everyday Thai adult symptom/human cue (audience is 88% aged 25-54)!
+- Include ONE deeply quotable 'mirror truth' sentence that makes viewers hit Save/Share!
+- **1-WORD COMMENT TRIGGER (CRITICAL):** End BOTH the spoken ending AND `facebook_caption` with this easy 1-word binary question to unlock comments & viral reach: "{share_cta}"
 
 STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title/angle below:
 {json.dumps(past_titles, ensure_ascii=False)}
@@ -268,15 +283,15 @@ def render_minimalist_cinema_reel(
     bw = int(frame_pick.get("box_w", 1080))
     bh = int(frame_pick.get("box_h", 608))
     by = int(frame_pick.get("box_y", 656))
-    brand_y = int(frame_pick.get("brand_y", by - 62))
-    sub_y = int(frame_pick.get("sub_y", by + bh + 64))
-    book_y = sub_y + 72
+    brand_y = int(frame_pick.get("brand_y", by - 56))
+    sub_y = int(frame_pick.get("sub_y", by + bh + 78))
+    book_y = sub_y + 84
     prog_y = by + bh - 3
-    rule_y = brand_y - 46
-    title_y = rule_y - 48
+    rule_y = brand_y - 42
+    title_y = rule_y - 64
     pill_top = by + 28
-    pill_bot = pill_top + 56
-    pill_mid = pill_top + 28
+    pill_bot = pill_top + 60
+    pill_mid = pill_top + 30
     mood_grade = mood_pick.get("ffmpeg_grade") or CINEMA_GRADE
     acc = hex_to_ass_c(mood_pick.get("accent", "#F59E0B"))
 
@@ -292,7 +307,8 @@ def render_minimalist_cinema_reel(
             sdur = rem if i == n - 1 else round(base_slice, 3)
             rem = max(0.3, rem - sdur)
             sp = seg_dir / f"seg_{i+1:02d}.mp4"
-            normalize_video_slice(vp, sdur, sp, bw, bh, fade_in=(i == 0), grade=mood_grade)
+            # CRITICAL: fade_in=False on ALL Mission Reel shots (especially i==0!) so Frame 0:00 is instant bright real cinema (fixes 63% 2s drop-off & black covers!)
+            normalize_video_slice(vp, sdur, sp, bw, bh, fade_in=False, grade=mood_grade)
             seg_paths.append(sp)
     else:
         sp = seg_dir / "seg_fb.mp4"
@@ -308,19 +324,19 @@ def render_minimalist_cinema_reel(
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
-    book_short = esc_ass(book["book_title"])[:36]
+    book_short = esc_ass(book["book_title"])[:34]
     dur_ms = int(round(total_dur * 1000))
-    title_clean = esc_ass(script.get("title", ""))[:40]
-    callout_clean = esc_ass(script.get("key_callout", ""))[:34]
+    title_clean = esc_ass(script.get("title", ""))[:32]
+    callout_clean = esc_ass(script.get("key_callout", ""))[:32]
 
     ass_lines = [
         f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n",
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: Brand,Kanit,24,&H30FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1",
-        "Style: HookTitle,Kanit,44,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2,1,5,60,60,0,1",
-        "Style: CalloutText,Kanit,28,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1",
-        "Style: SubMinimal,Kanit,38,&H00FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0.5,0,5,70,70,0,1",
-        f"Style: BookHint,Kanit,26,{acc},&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.5,0,1,0,0,5,70,70,0,1",
+        "Style: Brand,Kanit,24,&H35FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1",
+        "Style: HookTitle,Kanit,62,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2.5,1,5,50,50,0,1",
+        "Style: CalloutText,Kanit,32,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1",
+        "Style: SubMinimal,Kanit,50,&H00FFFFFF,&H00FFFFFF,&H80000000,&H00000000,1,0,0,0,100,100,0.4,0,1,1.2,0,5,55,55,0,1",
+        f"Style: BookHint,Kanit,32,{acc},&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.4,0,1,0,0,5,55,55,0,1",
         f"Style: Vec,Kanit,20,{acc},{acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,{brand_y})}}DARK MIND LAB",
@@ -328,14 +344,15 @@ def render_minimalist_cinema_reel(
         f"{{\\an7\\pos(0,0)\\1c{acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
     ]
 
+    # INSTANT Frame 0 (0:00:00.00) bold hook headline + accent bar (NO fade-in delay!) so Reels cover & 0-2s scroll-stop POP immediately!
     if title_clean:
         ass_lines.append(
-            f"Dialogue: 16,0:00:00.05,0:00:03.60,Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 5})\\t(0,360,\\clip(350,{rule_y - 3},730,{rule_y + 5}))\\fad(120,300)\\p1}}m 350 {rule_y} l 730 {rule_y} l 730 {rule_y + 3} l 350 {rule_y + 3}{{\\p0}}"
+            f"Dialogue: 16,0:00:00.00,0:00:03.80,Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(0,300)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
         )
         ass_lines.append(
-            f"Dialogue: 18,0:00:00.12,0:00:03.60,HookTitle,,0,0,0,,"
-            f"{{\\an5\\move(540,{title_y + 16},540,{title_y},0,300)\\fscx96\\fscy96\\t(0,250,\\fscx100\\fscy100)\\fad(200,320)}}{title_clean}"
+            f"Dialogue: 18,0:00:00.00,0:00:03.80,HookTitle,,0,0,0,,"
+            f"{{\\an5\\pos(540,{title_y})\\fad(0,320)}}{title_clean}"
         )
 
     if callout_clean and total_dur >= 16.0:

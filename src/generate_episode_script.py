@@ -88,17 +88,19 @@ def clean_spoken_thai(text: str) -> str:
     return text
 
 
+# Weighted toward the 4 real-data top-performing pillars on Dark Mind Lab Page (25-54 Thai working adults):
+# Body language/reading people (1,037 & 99 views), Workplace politics (147 views), Fear/scams (135 & 90 views), Relationships (83 views)
 SUBDOMAINS = [
-    "Behavioral Economics & Money Traps",
-    "Workplace Politics & Office Manipulation",
-    "Negotiation & High-Stakes Persuasion",
-    "Body Language, Micro-expressions & Lie Detection",
-    "Relationship Psychology & Attachment Dynamics",
-    "Social Engineering, Scams & Digital Influence",
-    "Cognitive Biases & Decision Science",
-    "Power Dynamics, Status & Leadership Psychology",
-    "Habit Loops, Dopamine & Attention Hijacking",
-    "Marketing, Pricing & Consumer Mind Control",
+    "Body Language, Micro-expressions & Spotting Hidden Lies in Daily Life",
+    "Workplace Politics, Toxic Coworkers & Quiet Office Power Games",
+    "Relationship Psychology, One-Sided Effort & Silent Red Flags",
+    "Social Engineering, Everyday Scams & Fear Manipulation",
+    "Body Language & Reading Hidden Intentions Behind Polite Smiles",
+    "Workplace Boundaries, Being Taken Advantage Of & Earning Respect",
+    "Emotional Manipulation, Guilt-Tripping & Silent Treatment in Relationships",
+    "Behavioral Money Traps, Impulse Spending & Everyday Persuasion",
+    "Hidden Social Status Signals, Quiet Confidence & People-Reading",
+    "Overthinking, Dopamine Traps & Regaining Mental Control",
 ]
 
 
@@ -210,8 +212,9 @@ def generate_full_script(ep: dict) -> dict:
 MANDATORY ANTI-MONOTONY VIRAL PLAYBOOK FOR THIS EPISODE (Do NOT repeat generic formulas!):
 - **Opening 3-Second Hook Formula ({hook_pick['name']}):** {hook_pick['instruction']}
 - **NEVER** start with "สวัสดีครับ วันนี้เราจะมา..." — hit the psychological Hook on the very first second!
+- **NO ENGLISH ACADEMIC JARGON IN HEADLINE/HOOK:** NEVER put academic terms like "Halo Effect", "Zeigarnik Effect", "Cognitive Bias" in `youtube_title`, Chapter 1 `title`, or the first 3 seconds — always describe the raw, painful, relatable everyday Thai adult moment (target audience: 88% aged 25-54)!
 - **Storytelling Arc ({struct_pick['name']}):** {struct_pick['instruction']}
-- **Share Trigger:** Include at least ONE hauntingly relatable, quotable 'mirror truth' line that makes viewers want to Save or Share to a friend, and weave in this natural closing CTA: "{cta_pick}"
+- **1-Word Comment & Share Trigger:** Include at least ONE hauntingly relatable, quotable 'mirror truth' line, AND end both the spoken Chapter 7 AND `facebook_caption` with this exact easy 1-word binary prompt to unlock comments & shares: "{cta_pick}"
 
 Requirements:
 1. Exactly 7 chapters following the chosen Storytelling Arc above:

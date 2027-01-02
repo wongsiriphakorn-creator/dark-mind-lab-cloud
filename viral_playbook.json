@@ -1,102 +1,119 @@
 {
-  "version": "1.0",
-  "purpose": "Proven Thai high-share psychology/mindset playbook & anti-monotony rotation engine for Dark Mind Lab.",
+  "version": "2.0",
+  "purpose": "Real-data-proven Thai high-share psychology/mindset playbook & anti-monotony engine for Dark Mind Lab (updated from first 21 Facebook Reels Meta Insights audit).",
+  "data_learnings_2027_01": {
+    "top_winner": "MR.005 Body Language (1,037 views, 99.1% non-followers, 88% aged 25-54, +5 followers, Shopee tag active)",
+    "proven_winning_pillars": [
+      "Body language & reading hidden intentions (1,037 & 99 views)",
+      "Workplace politics, being used, quiet power games (147 views)",
+      "Fear psychology, scams & emotional manipulation (135 & 90 views)",
+      "One-sided relationships & silent red flags (83 views)"
+    ],
+    "critical_fixes": [
+      "NEVER fade in from black at 0:00 — Frame 0 MUST show bright real footage + large bold Thai hook title (fixes 63% 2-second drop-off & black Page covers).",
+      "NEVER put English academic jargon (Halo Effect, Decoy Effect, Zeigarnik Effect) in the main Thai title or opening 3s hook — always lead with the painful everyday Thai adult symptom.",
+      "Use 1-word binary comment prompts ('พิมพ์ เคย หรือ ไม่เคย') to break 0-comment / 0-share ceiling.",
+      "Mobile fonts: Hook Title 64pt bold, Subtitles 50pt crisp, Book CTA 32pt bold."
+    ]
+  },
   "global_rules": [
-    "NEVER open with 'สวัสดีครับ วันนี้เราจะมา...' — launch straight into the Hook within the first 0.5 seconds.",
+    "NEVER open with 'สวัสดีครับ วันนี้เราจะมา...' — launch straight into the Hook on Frame 0 (0.0s).",
+    "NEVER put English academic psychology terms (e.g. Halo Effect, Zeigarnik Effect) in the Thai headline or first 3 seconds — lead with a raw relatable everyday Thai adult moment (age 25-54).",
     "Include at least ONE deeply quotable 'mirror truth' sentence that triggers viewers to Save or Share to a friend.",
-    "Keep Thai spoken sentences crisp, rhythmic, emotionally resonant, zero robotic textbook tone.",
-    "End sharply right after the punchline + natural CTA (no long rambling outro) to maximize completion rate & replays."
+    "Always end with a 1-WORD binary comment prompt (e.g., 'พิมพ์ เคย หรือ ไม่เคย') so viewers effortlessly comment and unlock viral distribution.",
+    "End sharply right after the punchline + CTA (no rambling outro) to maximize completion rate & replays."
   ],
   "hook_formulas": [
     {
+      "id": "body_language_secret",
+      "name": "Hidden Cue / Mind-Reading Hook (จับสังเกตคนตรงหน้า — พิสูจน์แล้ว 1,037 วิว!)",
+      "instruction": "Reveal one tiny physical cue or micro-behavior anyone can spot on people around them today (e.g., 'รอยยิ้มหลอกกันได้... แต่สังเกตแค่ 1 จุดนี้ คุณจะรู้ทันทีว่าเขาคิดอะไรอยู่')."
+    },
+    {
       "id": "pain_diagnosis",
-      "name": "Diagnosis Hook (จี้แผลใจ)",
-      "instruction": "Call out a specific hidden pain behavior in the first 3 seconds so the viewer thinks 'that is literally me', then reframe it as a psychological mechanism (e.g., 'ถ้าคุณเป็นคนเกรงใจคนอื่นจนตัวเองพัง นั่นไม่ใช่นิสัยดี แต่มันคือกับดักทางจิตวิทยา...')."
+      "name": "Diagnosis Hook (จี้แผลใจวัยทำงาน)",
+      "instruction": "Call out a specific hidden pain behavior in the first 2 seconds so the viewer thinks 'that is literally me', then expose the hidden human psychology behind it (e.g., 'ถ้าคุณเป็นคนเกรงใจคนอื่นจนตัวเองพัง นั่นไม่ใช่นิสัยดี...')."
     },
     {
       "id": "contrarian_shock",
       "name": "Contrarian Reframe (หักความเชื่อเดิม)",
-      "instruction": "Open with a bold statement that shatters a common Thai/society belief in the first 3 seconds to force a scroll-stop (e.g., 'ความพยายามไม่เคยทรยศคน... นี่คือประโยคที่ทำให้คนส่วนใหญ่เหนื่อยฟรีทั้งชีวิต')."
-    },
-    {
-      "id": "forbidden_secret",
-      "name": "Insider Psychology Secret (ความลับจิตวิทยา)",
-      "instruction": "Open with a curiosity-gap insider psychological fact that most people never notice (e.g., 'นักจิตวิทยาพฤติกรรมสังเกตแค่ 1 สิ่งนี้ ก็รู้ทันทีว่าใครกำลังคุมเกมคุณอยู่เงียบๆ')."
+      "instruction": "Open with a bold statement that shatters a common Thai workplace/life belief in the first 2 seconds (e.g., 'ยิ่งขยันเงียบๆ ยิ่งโดนเอาเปรียบ... นี่คือความจริงในออฟฟิศที่ไม่มีใครกล้าพูด')."
     },
     {
       "id": "pov_scenario",
-      "name": "Relatable Late-Night POV (จำลองสถานการณ์จริง)",
-      "instruction": "Drop the viewer straight into a hyper-relatable real-life scene in the first 3 seconds (e.g., 'เคยไหม... ตั้งใจจะพักแค่ห้านาที เงยหน้าอีกทีตีสอง แล้วรู้สึกผิดกับตัวเองทุกเช้า')."
+      "name": "Relatable Everyday POV (จำลองสถานการณ์จริง)",
+      "instruction": "Drop the viewer straight into a vivid Thai adult conflict in 2 seconds (e.g., 'เวลาอีกฝ่ายเงียบใส่หลังคุณพูดความจริง... อย่าเพิ่งรีบอธิบายเด็ดขาด')."
     },
     {
       "id": "harsh_mirror",
-      "name": "Quiet Mirror Question (คำถามแทงใจแบบชวนคิดตอนดึก)",
-      "instruction": "Ask one calm, piercing late-night self-reflection question that makes the viewer pause and question their direction (e.g., 'ลองถามตัวเองตรงๆ สักครั้ง... ชีวิตที่คุณกำลังเหนื่อยวิ่งตามทุกวันนี้ เป็นชีวิตที่คุณอยากมีจริงๆ หรือเปล่า?')."
+      "name": "Quiet Mirror Question (คำถามแทงใจตอนดึก)",
+      "instruction": "Ask one calm, piercing self-reflection question that stops scrolling cold (e.g., 'ลองถามตัวเองตรงๆ สักครั้ง... คุณกำลังทุ่มเทให้คนที่เห็นค่าคุณ หรือคนที่แค่เก็บคุณไว้สำรอง?')."
     },
     {
       "id": "open_loop_warning",
-      "name": "Zeigarnik Open Loop (เปิดปมค้างใจ)",
-      "instruction": "Tease a dangerous silent trap or escalating signs while holding the biggest reveal for the final act (e.g., 'สัญญาณเงียบที่บอกว่าคุณกำลังถูกเอาเปรียบ... โดยเฉพาะข้อสุดท้ายที่เก้าสิบเปอร์เซ็นต์มองข้าม')."
+      "name": "Escalating Warning Hook (3 สัญญาณเงียบ)",
+      "instruction": "Tease 3 escalating silent red flags while holding the sharpest one for the end (e.g., '3 สัญญาณเงียบว่าเพื่อนร่วมงานกำลังแทงข้างหลังคุณ — โดยเฉพาะข้อสุดท้าย')."
     }
   ],
   "story_structures": [
     {
       "id": "5_hidden_traps",
-      "name": "5 Hidden Traps + Defense Shield",
-      "instruction": "Classic investigative breakdown: Ch1 Hook -> Ch2-6 five crisp psychological traps with vivid Thai adult scenarios -> Ch7 practical defense rule + share-worthy closing."
+      "name": "5 Everyday People-Reading / Manipulation Traps",
+      "instruction": "Ch1 instant relatable hook (zero jargon) -> Ch2-6 five vivid real-life Thai workplace/relationship/scam traps -> Ch7 practical 3-second defense + 1-word binary comment prompt."
     },
     {
       "id": "deep_case_study",
-      "name": "Real-Life Story -> Mind Mechanics -> Reversal",
-      "instruction": "Storytelling documentary: Ch1 Hook with a gripping realistic Thai adult scenario -> Ch2-3 dissect the hidden cognitive bias behind it -> Ch4-5 expose how it quietly drains money/energy -> Ch6 the turning-point realization -> Ch7 actionable 3-step reversal."
+      "name": "Real-Life Conflict -> Hidden Motive -> Reversal",
+      "instruction": "Ch1 gripping everyday Thai adult scenario -> Ch2-3 expose the hidden motive of the manipulator -> Ch4-5 show why nice people fall for it -> Ch6 turning-point mindset shift -> Ch7 practical boundary + 1-word comment prompt."
     },
     {
       "id": "myth_vs_truth",
-      "name": "Shattering 5 Society Myths",
-      "instruction": "Myth-buster arc: Ch1 Hook challenging conventional wisdom -> Ch2-6 contrast 5 popular myths people believe vs the harsh psychological reality backed by behavioral science -> Ch7 new empowering mental model."
+      "name": "Shattering 5 Nice-Person Myths",
+      "instruction": "Ch1 bold contrarian hook -> Ch2-6 contrast 5 'good person' beliefs vs harsh real-world human psychology -> Ch7 calm boundary rule + 1-word comment prompt."
     },
     {
       "id": "silent_signs_escalation",
-      "name": "5 Escalating Quiet Signs (Mild -> Shocking)",
-      "instruction": "Escalating self-diagnosis arc: Ch1 Hook -> Ch2-6 five subtle signs escalating from everyday habit to shockingly subtle manipulation -> Ch7 immediate 10-second reset rule."
+      "name": "5 Escalating Quiet Red Flags (Mild -> Shocking)",
+      "instruction": "Ch1 instant red-flag hook -> Ch2-6 five subtle behavioral signs escalating from polite mask to shocking truth -> Ch7 immediate self-protection rule + 1-word comment prompt."
     }
   ],
   "share_ctas": [
-    "กดเซฟคลิปนี้ไว้เตือนตัวเองเวลาหมดไฟ หรือแชร์ให้คนที่คุณเป็นห่วงดูนะครับ",
-    "ถ้าฟังแล้วตรงกับตัวเองข้อไหน ลองคอมเมนต์เลขไว้คุยกันด้านล่างครับ",
-    "ส่งคลิปนี้ให้เพื่อนที่ชอบคิดมากหรือเกรงใจคนอื่นเกินไปดูได้เลยครับ",
-    "แชร์เก็บไว้หน้าโปรไฟล์ เผื่อวันไหนเหนื่อยจะได้กลับมาอ่านเตือนสติตัวเองครับ"
+    "คุณเคยเจอคนแบบนี้ในชีวิตจริงไหม? พิมพ์ 'เคย' หรือ 'ไม่เคย' ด้านล่างครับ",
+    "ตรงกับชีวิตคุณกี่ข้อ? พิมพ์เลข 1, 2 หรือ 3 ไว้คุยกันครับ",
+    "ถ้าคุณเป็นคนเกรงใจคนอื่นเก่ง พิมพ์ 'จริง' หรือส่งคลิปนี้ให้เพื่อนที่เป็นเหมือนกันดูด่วนครับ",
+    "เจอแบบนี้คุณเลือก 'เงียบแล้วเดินออก' หรือ 'พูดตรงๆ'? พิมพ์บอกสั้นๆ คำเดียวครับ",
+    "กดเซฟไว้เตือนสติตัวเอง และพิมพ์ '1' ถ้าคุณจะไม่ยอมให้ใครเอาเปรียบอีกแล้วครับ"
   ],
   "color_moods": [
     {
       "id": "midnight_amber",
       "label": "Midnight Amber Cinema",
       "accent": "#F59E0B",
-      "ffmpeg_grade": "eq=contrast=1.08:saturation=0.72:brightness=-0.04,colorbalance=rs=0.04:gs=0.01:bs=-0.04,vignette=PI/4.5:eval=init"
+      "ffmpeg_grade": "eq=contrast=1.08:saturation=0.78:brightness=-0.02,colorbalance=rs=0.04:gs=0.01:bs=-0.04,vignette=PI/4.8:eval=init"
     },
     {
       "id": "noir_crimson",
       "label": "Netflix Thriller Noir",
       "accent": "#EF4444",
-      "ffmpeg_grade": "eq=contrast=1.14:saturation=0.58:brightness=-0.05,colorbalance=rs=0.03:gs=-0.02:bs=0.02,vignette=PI/4.2:eval=init"
+      "ffmpeg_grade": "eq=contrast=1.12:saturation=0.68:brightness=-0.02,colorbalance=rs=0.03:gs=-0.01:bs=0.02,vignette=PI/4.6:eval=init"
     },
     {
       "id": "arctic_teal",
       "label": "Cold Financial Thriller",
       "accent": "#38BDF8",
-      "ffmpeg_grade": "eq=contrast=1.10:saturation=0.68:brightness=-0.04,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/4.5:eval=init"
+      "ffmpeg_grade": "eq=contrast=1.09:saturation=0.74:brightness=-0.02,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/4.8:eval=init"
     },
     {
       "id": "emerald_focus",
       "label": "Deep Focus Emerald",
       "accent": "#10B981",
-      "ffmpeg_grade": "eq=contrast=1.09:saturation=0.66:brightness=-0.04,colorbalance=rs=-0.03:gs=0.04:bs=-0.01,vignette=PI/4.5:eval=init"
+      "ffmpeg_grade": "eq=contrast=1.08:saturation=0.72:brightness=-0.02,colorbalance=rs=-0.03:gs=0.04:bs=-0.01,vignette=PI/4.8:eval=init"
     },
     {
       "id": "monochrome_gold",
       "label": "High-Art Monochrome + Gold",
       "accent": "#F59E0B",
-      "ffmpeg_grade": "hue=s=0.08,eq=contrast=1.18:brightness=-0.04,vignette=PI/4.0:eval=init"
+      "ffmpeg_grade": "hue=s=0.10,eq=contrast=1.15:brightness=-0.01,vignette=PI/4.5:eval=init"
     }
   ],
   "reel_frame_modes": [
@@ -105,24 +122,24 @@
       "box_w": 1080,
       "box_h": 608,
       "box_y": 656,
-      "brand_y": 594,
-      "sub_y": 1328
+      "brand_y": 600,
+      "sub_y": 1342
     },
     {
       "id": "anamorphic_scope",
       "box_w": 1080,
       "box_h": 480,
       "box_y": 710,
-      "brand_y": 648,
-      "sub_y": 1260
+      "brand_y": 654,
+      "sub_y": 1270
     },
     {
       "id": "tall_editorial",
       "box_w": 1080,
       "box_h": 720,
       "box_y": 590,
-      "brand_y": 532,
-      "sub_y": 1378
+      "brand_y": 534,
+      "sub_y": 1388
     }
   ]
 }
