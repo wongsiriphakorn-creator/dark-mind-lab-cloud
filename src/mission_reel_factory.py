@@ -471,8 +471,8 @@ def prune_old_assets(repo: str, token: str, release: dict, keep_days: int = 7):
             continue
 
 
-def send_ntfy_push(topic: str, reel_id: str, slot: str, title: str, caption: str, book: dict, mp4_url: str):
-    """Sends 100% free mobile push notification via ntfy.sh JSON API with 1-tap MP4 download button (0 Zapier tasks!)."""
+def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, caption: str, book: dict, mp4_url: str, silent: bool = False):
+    """Sends 100% free mobile push notification via ntfy.sh JSON API with real Bangkok time & quiet-hours safety."""
     body_lines = [
         f"🎬 {title}",
         "",
@@ -489,16 +489,16 @@ def send_ntfy_push(topic: str, reel_id: str, slot: str, title: str, caption: str
 
     payload = {
         "topic": topic,
-        "title": f"🎬 Mission Reel {reel_id} ({slot} น.) พร้อมโพสต์!",
+        "title": f"🎬 Mission Reel {reel_id} ({actual_bkk_time} น.) พร้อมโพสต์!",
         "message": "\n".join(body_lines),
-        "priority": 4,
+        "priority": 2 if silent else 4,
         "tags": ["clapper", "moneybag"],
         "click": mp4_url,
         "actions": actions,
     }
     resp = requests.post("https://ntfy.sh", json=payload, timeout=25)
     resp.raise_for_status()
-    print(f"[OK] Sent free ntfy mobile push ({resp.status_code}) -> topic={topic[:8]}***", flush=True)
+    print(f"[OK] Sent free ntfy mobile push ({resp.status_code}, silent={silent}, time={actual_bkk_time}) -> topic={topic[:8]}***", flush=True)
 
 
 def main():
@@ -603,7 +603,10 @@ def main():
     asset_r.raise_for_status()
     mp4_url = asset_r.json()["browser_download_url"]
 
-    send_ntfy_push(ntfy_topic, reel_id, slot, script["title"], script["facebook_caption"], book, mp4_url)
+    now_send_bkk = datetime.datetime.now(BKK_TZ)
+    actual_time_str = now_send_bkk.strftime("%H:%M")
+    is_quiet_hours = now_send_bkk.hour >= 22 or now_send_bkk.hour < 7
+    send_ntfy_push(ntfy_topic, reel_id, actual_time_str, script["title"], script["facebook_caption"], book, mp4_url, silent=is_quiet_hours)
 
     log.append({
         "reel_id": reel_id,
