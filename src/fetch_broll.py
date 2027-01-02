@@ -21,10 +21,10 @@ FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 
 HEADERS = {
-    "User-Agent": "DarkMindLabCinemaBot/4.0 (https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud)"
+    "User-Agent": "DarkMindLabCinemaBot/5.0 (https://github.com/wongsiriphakorn-creator/dark-mind-lab-cloud)"
 }
 
-# Hard-reject off-topic Pixabay tag-spam (prevents workouts, ostriches, cartoons, beaches, etc. from ever entering!)
+# Hard-reject off-topic Pixabay tag-spam (workouts, animals, cartoons, beaches, etc.)
 BANNED_TAGS = {
     "workout", "cardio", "fitness", "hiit", "yoga", "gym", "aerobics", "exercise", "stretching",
     "ostrich", "bird", "animal", "wildlife", "zoo", "safari", "dog", "cat", "puppy", "kitten",
@@ -41,7 +41,6 @@ BANNED_TAGS = {
     "drone", "aerial", "timelapse-clouds", "clouds", "waterfall", "volcano",
 }
 
-# Proven concrete 2-word Pixabay film queries that reliably return real moody human/documentary scenes
 CATEGORY_FALLBACKS: dict[str, list[str]] = {
     "money": ["counting money", "credit card", "stock market", "cash wallet", "shopping mall", "business finance"],
     "money_finance": ["counting money", "credit card", "stock market", "cash wallet", "reading book", "business finance"],
@@ -51,11 +50,11 @@ CATEGORY_FALLBACKS: dict[str, list[str]] = {
     "relationship_attraction": ["couple talking", "couple walking", "cafe conversation", "smartphone night", "coffee table", "reading book"],
     "negotiation": ["business handshake", "business meeting", "chess game", "signing contract", "cafe conversation", "office desk"],
     "negotiation_persuasion": ["business handshake", "business meeting", "chess game", "signing contract", "reading book", "office desk"],
-    "body_language": ["man thinking", "woman thinking", "human eye", "business meeting", "cafe conversation", "serious man"],
-    "body_language_lies": ["man thinking", "woman thinking", "human eye", "business meeting", "serious man", "reading book"],
+    "body_language": ["human eye", "man thinking", "woman thinking", "business meeting", "cafe conversation", "serious man"],
+    "body_language_lies": ["human eye", "man thinking", "woman thinking", "business meeting", "serious man", "reading book"],
     "habits": ["smartphone night", "writing notebook", "clock ticking", "office desk", "reading book", "working laptop"],
     "habits_dopamine": ["smartphone night", "writing notebook", "clock ticking", "working laptop", "reading book", "man thinking"],
-    "marketing": ["shopping mall", "supermarket shopping", "credit card", "online shopping", "store window", "coffee shop"],
+    "marketing": ["shopping mall", "supermarket shopping", "credit card", "online shopping", "coffee shop", "store window"],
     "psychology": ["man thinking", "chess game", "writing notebook", "human eye", "night city", "reading book"],
     "dark_psychology": ["chess game", "man thinking", "human eye", "business meeting", "reading book", "night city"],
 }
@@ -75,21 +74,27 @@ def probe_duration(video_path: Path) -> float:
         return 0.0
 
 
-def pick_best_pixabay_video_url(hit: dict) -> tuple[str, int, int] | None:
+def pick_best_pixabay_video_url(hit: dict, allow_portrait: bool = False) -> tuple[str, int, int] | None:
+    """Selects fast-downloading HD/720p MP4 (prefers 1280x720 ~2-12MB for fast multi-beat cloud cuts)."""
     vids = hit.get("videos") or {}
-    for tier in ("medium", "large", "small"):
+    for tier in ("medium", "small", "large"):
         info = vids.get(tier) or {}
         url = str(info.get("url") or "").strip()
         w, h = int(info.get("width") or 0), int(info.get("height") or 0)
         size_b = int(info.get("size") or 0)
-        # Skip massive >45MB raw 4K files that slow down cloud download/decode
-        if url and w >= 960 and h >= 540 and w > h and (size_b == 0 or size_b <= 45_000_000):
-            return url, w, h
+        if not url or (size_b > 28_000_000):
+            continue
+        if allow_portrait:
+            if max(w, h) >= 960 and min(w, h) >= 540:
+                return url, w, h
+        else:
+            if w >= 960 and h >= 540 and w > h:
+                return url, w, h
     for tier in ("small", "medium", "large"):
         info = vids.get(tier) or {}
         url = str(info.get("url") or "").strip()
         w, h = int(info.get("width") or 0), int(info.get("height") or 0)
-        if url and w >= 640 and w >= h:
+        if url and max(w, h) >= 640 and (allow_portrait or w >= h):
             return url, w, h
     return None
 
@@ -100,31 +105,22 @@ def tag_tokens(tags_str: str) -> set[str]:
 
 
 def is_clean_relevant_hit(hit: dict, query: str) -> tuple[bool, int]:
-    """
-    Layer 1 & 2 Quality Gate:
-    - Rejects ANY clip carrying blacklisted off-topic tags (workouts, ostriches, cartoons, beaches, etc.)
-      unless that exact word was explicitly requested in the query.
-    - Scores genuine lexical tag overlap against the query words.
-    """
     q_words = {w.strip().lower() for w in re.split(r"[\s\-]+", query) if len(w.strip()) >= 3}
     t_raw = str(hit.get("tags") or "").lower()
     t_set = tag_tokens(t_raw)
     t_phrases = {p.strip() for p in t_raw.split(",") if p.strip()}
 
-    # Reject if ANY banned tag appears (unless explicitly in query)
     for bad in BANNED_TAGS:
         if (bad in t_set or bad in t_phrases) and bad not in q_words:
             return False, -100
 
-    # Calculate direct relevance score (matching multiple query words in tags)
     score = 0
     for qw in q_words:
         if qw in t_set or any(qw in tp for tp in t_phrases):
             score += 3
         elif qw.rstrip("s") in t_set:
             score += 2
-    # Bonus for authentic documentary/cinematic tags
-    if t_set & {"cinematic", "dark", "moody", "serious", "business", "office", "portrait", "people", "man", "woman", "night", "indoor"}:
+    if t_set & {"cinematic", "dark", "moody", "serious", "business", "office", "portrait", "people", "man", "woman", "night", "indoor", "book", "money", "phone"}:
         score += 1
     return True, score
 
@@ -155,23 +151,20 @@ def search_pixabay_videos(query: str, api_key: str, per_page: int = 20) -> list[
         return []
 
 
-def ai_rank_clip_for_beat(beat_context: str, query: str, candidates: list[dict]) -> int | None:
-    """
-    Layer 3 AI Semantic Judge: asks fast Gemini model to pick the ONE Pixabay candidate whose tags
-    genuinely and literally match the narrated scene (returns None if ALL candidates are off-topic!).
-    """
+def ai_rank_clip_for_beat(beat_context: str, query: str, candidates: list[dict]) -> int | str | None:
+    """Returns int video ID, None (explicit AI rejection), or 'UNAVAILABLE' (no key/transient error -> use Layer 1+2 score)."""
     if not candidates or not os.environ.get("GEMINI_API_KEY"):
-        return None
+        return "UNAVAILABLE"
     listing = "\n".join(f"- ID {c['id']}: {c.get('tags', '')}" for c in candidates[:10])
     prompt = (
-        f"You are a strict documentary video editor selecting B-roll for a Thai psychology video.\n"
-        f"Narration / Scene context: {beat_context}\n"
+        f"You are a strict viral video editor (OpenDurian How-To style) selecting B-roll for a Thai psychology clip.\n"
+        f"Exact spoken Thai beat: {beat_context}\n"
         f"Desired visual: {query}\n\n"
         f"Candidate stock video clips (by ID and tags):\n{listing}\n\n"
         f"Rules:\n"
-        f"1. Pick ONLY ONE ID whose tags genuinely and literally match the scene mood and subject.\n"
-        f"2. NEVER pick unrelated clips (no fitness/workouts, no animals, no cartoons, no sunny vacation/beach, no happy party).\n"
-        f"3. If NONE of the candidates truly fit the narration scene, return null.\n"
+        f"1. Pick ONLY ONE ID whose tags genuinely match this exact spoken beat or mood.\n"
+        f"2. NEVER pick unrelated clips (no workouts, no animals, no cartoons, no beach/vacation, no party).\n"
+        f"3. Return null ONLY if every single clip is clearly wrong/unrelated.\n"
         f"Return ONLY raw JSON: {{\"best_id\": 12345}} or {{\"best_id\": null}}"
     )
     env = os.environ.copy()
@@ -179,7 +172,7 @@ def ai_rank_clip_for_beat(beat_context: str, query: str, candidates: list[dict])
     try:
         res = subprocess.run(
             [GEMINI_CLI, "generate", prompt, "-m", "gemini-3.5-flash-lite", "--stream=false", "-o", "json"],
-            capture_output=True, text=True, env=env, timeout=25,
+            capture_output=True, text=True, env=env, timeout=22,
         )
         if res.returncode == 0 and res.stdout.strip():
             data = json.loads(res.stdout)
@@ -196,7 +189,7 @@ def ai_rank_clip_for_beat(beat_context: str, query: str, candidates: list[dict])
                 return int(bid) if bid is not None else None
     except Exception:
         pass
-    return None
+    return "UNAVAILABLE"
 
 
 def download_video_clip(url: str, out_path: Path) -> bool:
@@ -208,7 +201,7 @@ def download_video_clip(url: str, out_path: Path) -> bool:
                 for chunk in r.iter_content(chunk_size=262144):
                     if chunk:
                         f.write(chunk)
-        if out_path.exists() and out_path.stat().st_size > 120000 and probe_duration(out_path) >= 3.5:
+        if out_path.exists() and out_path.stat().st_size > 100000 and probe_duration(out_path) >= 2.5:
             return True
         out_path.unlink(missing_ok=True)
     except Exception as exc:
@@ -225,8 +218,8 @@ def _pick_verified_clip(
     pixabay_key: str,
     cache: dict[str, list[dict]],
     use_ai_judge: bool = True,
+    allow_portrait: bool = False,
 ) -> bool:
-    """Finds & downloads a tag-verified + AI-verified landscape HD clip matching `query` & `beat_context`."""
     q_clean = " ".join(str(query or "").split()[:3]).strip()
     if not q_clean or not pixabay_key:
         return False
@@ -240,21 +233,20 @@ def _pick_verified_clip(
     for qv in variants:
         if qv not in cache:
             cache[qv] = search_pixabay_videos(qv, pixabay_key, per_page=20)
-            time.sleep(0.22)
+            time.sleep(0.18)
 
-        # Layer 1 + 2: Filter out banned spam tags & score lexical overlap
         scored: list[tuple[int, dict, str]] = []
         for hit in cache[qv]:
             vid_id = f"pxb_{hit.get('id')}"
             if vid_id in used_ids:
                 continue
             dur = int(hit.get("duration") or 0)
-            if dur < 4 or dur > 45:
+            if dur < 3 or dur > 45:
                 continue
             ok, sc = is_clean_relevant_hit(hit, qv)
             if not ok or sc < 3:
                 continue
-            picked = pick_best_pixabay_video_url(hit)
+            picked = pick_best_pixabay_video_url(hit, allow_portrait=allow_portrait)
             if picked:
                 scored.append((sc, hit, picked[0]))
 
@@ -262,22 +254,21 @@ def _pick_verified_clip(
             continue
         scored.sort(key=lambda x: x[0], reverse=True)
 
-        # Layer 3: AI semantic judge picks the #1 truly scene-accurate clip (or rejects all!)
         ordered_candidates = [item[1] for item in scored[:10]]
         if use_ai_judge and beat_context and len(ordered_candidates) >= 1:
-            ai_id = ai_rank_clip_for_beat(beat_context, qv, ordered_candidates)
-            if ai_id is None:
-                # AI judged ALL candidates for this query as off-topic -> try next cleaner variant!
-                print(f"  [AI REJECTED OFF-TOPIC] '{qv}' ({len(ordered_candidates)} clips failed scene check)", flush=True)
+            ai_res = ai_rank_clip_for_beat(beat_context, qv, ordered_candidates)
+            if ai_res is None:
+                print(f"  [AI REJECTED OFF-TOPIC] '{qv}' ({len(ordered_candidates)} clips failed check)", flush=True)
                 continue
-            scored.sort(key=lambda x: (1 if x[1].get("id") == ai_id else 0, x[0]), reverse=True)
+            if isinstance(ai_res, int):
+                scored.sort(key=lambda x: (1 if x[1].get("id") == ai_res else 0, x[0]), reverse=True)
 
         for sc, hit, dl_url in scored[:3]:
             vid_id = f"pxb_{hit.get('id')}"
             if download_video_clip(dl_url, out_path):
                 used_ids.add(vid_id)
-                tags_preview = str(hit.get("tags", ""))[:70]
-                print(f"  [VERIFIED MATCH] {out_path.name} <- '{qv}' (score={sc}) tags=[{tags_preview}]", flush=True)
+                tags_preview = str(hit.get("tags", ""))[:65]
+                print(f"  [VERIFIED BEAT] {out_path.name} <- '{qv}' (score={sc}) tags=[{tags_preview}]", flush=True)
                 return True
 
     return False
@@ -292,10 +283,10 @@ def fetch_scene_aligned_clips(
     pixabay_key: str,
     pexels_key: str = "",
     beat_contexts: list[str] | None = None,
+    allow_portrait: bool = False,
 ) -> list[Path]:
     """
-    Fetches 1 strictly verified HD live-action clip FOR EACH BEAT in exact chronological order.
-    Every clip passes: (1) Banned-tag spam killer, (2) Lexical tag overlap >= 3, (3) Gemini AI semantic check!
+    Fetches 1 strictly verified HD live-action clip FOR EVERY 3.5-5s BEAT in exact chronological order!
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     cat_key = str(category or "psychology").strip().lower()
@@ -306,16 +297,15 @@ def fetch_scene_aligned_clips(
     for idx, beat_q in enumerate(scene_queries):
         out_mp4 = out_dir / f"{prefix}_beat{idx + 1:02d}.mp4"
         ctx = (beat_contexts[idx] if beat_contexts and idx < len(beat_contexts) else f"category={cat_key}, scene={beat_q}")
-        matched = _pick_verified_clip(beat_q, ctx, out_mp4, used_ids, pixabay_key, cache, use_ai_judge=True)
+        matched = _pick_verified_clip(beat_q, ctx, out_mp4, used_ids, pixabay_key, cache, use_ai_judge=True, allow_portrait=allow_portrait)
         if not matched:
             for fb_q in cat_pool:
-                if _pick_verified_clip(fb_q, ctx, out_mp4, used_ids, pixabay_key, cache, use_ai_judge=True):
+                if _pick_verified_clip(fb_q, ctx, out_mp4, used_ids, pixabay_key, cache, use_ai_judge=True, allow_portrait=allow_portrait):
                     matched = True
                     break
         if not matched:
-            # Final strict-tag-only fallback inside same category (still blocks all banned spam tags!)
             for fb_q in cat_pool + CATEGORY_FALLBACKS["psychology"]:
-                if _pick_verified_clip(fb_q, "", out_mp4, used_ids, pixabay_key, cache, use_ai_judge=False):
+                if _pick_verified_clip(fb_q, "", out_mp4, used_ids, pixabay_key, cache, use_ai_judge=False, allow_portrait=allow_portrait):
                     matched = True
                     break
         if matched and out_mp4.exists():
@@ -324,32 +314,14 @@ def fetch_scene_aligned_clips(
     return saved
 
 
-def fetch_cinema_video_clips(
-    queries: list[str],
-    needed_count: int,
-    out_dir: Path,
-    prefix: str,
-    used_ids: set[str],
-    pixabay_key: str,
-    pexels_key: str = "",
-    seed: int = 42,
-    category: str = "psychology",
-) -> list[Path]:
-    trimmed = list(queries[:needed_count])
-    cat_pool = CATEGORY_FALLBACKS.get(category, CATEGORY_FALLBACKS["psychology"])
-    while len(trimmed) < needed_count:
-        trimmed.append(cat_pool[len(trimmed) % len(cat_pool)])
-    return fetch_scene_aligned_clips(trimmed, category, out_dir, prefix, used_ids, pixabay_key, pexels_key)
-
-
 def extract_thumbnail_frame(video_path: Path, out_jpg: Path) -> bool:
     try:
         dur = probe_duration(video_path)
-        ts = max(0.5, min(3.0, dur * 0.35))
+        ts = max(0.5, min(2.5, dur * 0.35))
         subprocess.run(
             [
                 FFMPEG, "-y", "-ss", f"{ts:.2f}", "-i", str(video_path),
-                "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=0.78:brightness=-0.05",
+                "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=0.82:brightness=-0.03",
                 "-frames:v", "1", "-q:v", "2", str(out_jpg),
             ],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -405,11 +377,9 @@ def fetch_wikimedia_photo(query: str, used_urls: set[str]) -> bytes | None:
 
 def grade_dark_noir(raw_bytes: bytes, out_path: Path):
     im = Image.open(BytesIO(raw_bytes)).convert("RGB")
-    im = ImageEnhance.Color(im).enhance(0.55)
-    im = ImageEnhance.Contrast(im).enhance(1.18)
-    im = ImageEnhance.Brightness(im).enhance(0.65)
-    tint = Image.new("RGB", im.size, (12, 16, 26))
-    im = Image.blend(im, tint, 0.22)
+    im = ImageEnhance.Color(im).enhance(0.65)
+    im = ImageEnhance.Contrast(im).enhance(1.15)
+    im = ImageEnhance.Brightness(im).enhance(0.72)
     im.save(out_path, format="JPEG", quality=92)
 
 
@@ -417,7 +387,6 @@ def main():
     manifest_path = BUILD_DIR / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
-    pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
     topic_cat = str(manifest.get("topic_category") or "psychology").strip().lower()
     used_video_ids: set[str] = set()
     used_photo_urls: set[str] = set()
@@ -425,25 +394,33 @@ def main():
     total_videos = 0
     for idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
-        dur = float(ch.get("duration") or 42.0)
-        clips_needed = max(3, min(4, int(round(dur / 12.0))))
-
-        scene_qs = [str(q).strip() for q in (ch.get("scene_queries") or []) if str(q).strip()]
-        base_q = str(ch.get("broll_query") or "").strip()
-        if not scene_qs and base_q:
-            scene_qs = [base_q]
-        cat_pool = CATEGORY_FALLBACKS.get(topic_cat, CATEGORY_FALLBACKS["psychology"])
-        while len(scene_qs) < clips_needed:
-            scene_qs.append(cat_pool[(idx * 2 + len(scene_qs)) % len(cat_pool)])
-        scene_qs = scene_qs[:clips_needed]
-
-        # Split chapter narration into matching quarters so AI Judge sees the EXACT spoken Thai sentence for each shot!
-        ch_text = str(ch.get("text") or ch.get("title") or "")
-        q_len = max(1, len(ch_text) // clips_needed)
-        beat_contexts = [
-            f"Episode: {manifest.get('youtube_title', '')} | Chapter: {ch.get('title', '')} | Spoken beat: {ch_text[i*q_len:(i+1)*q_len]}"
-            for i in range(clips_needed)
-        ]
+        dur = float(ch.get("duration") or 44.0)
+        # OpenDurian fast-cut pacing: ~5-6s per shot (7-8 shots per 45s chapter = ~50+ fresh shots per 5-min episode!)
+        beats = ch.get("beats") or []
+        if beats:
+            scene_qs = [str(b.get("visual_query") or "").strip() for b in beats]
+            beat_contexts = [
+                f"Episode: {manifest.get('youtube_title', '')} | Chapter: {ch.get('title', '')} | Spoken line: {b.get('caption', '')}"
+                for b in beats
+            ]
+            # Fill any missing query cleanly from category pool
+            cat_pool = CATEGORY_FALLBACKS.get(topic_cat, CATEGORY_FALLBACKS["psychology"])
+            for bi, q in enumerate(scene_qs):
+                if not q:
+                    scene_qs[bi] = cat_pool[(idx * 3 + bi) % len(cat_pool)]
+        else:
+            clips_needed = max(6, min(9, int(round(dur / 5.5))))
+            scene_qs = [str(q).strip() for q in (ch.get("scene_queries") or []) if str(q).strip()]
+            cat_pool = CATEGORY_FALLBACKS.get(topic_cat, CATEGORY_FALLBACKS["psychology"])
+            while len(scene_qs) < clips_needed:
+                scene_qs.append(cat_pool[(idx * 3 + len(scene_qs)) % len(cat_pool)])
+            scene_qs = scene_qs[:clips_needed]
+            ch_text = str(ch.get("text") or ch.get("title") or "")
+            q_len = max(1, len(ch_text) // len(scene_qs))
+            beat_contexts = [
+                f"Episode: {manifest.get('youtube_title', '')} | Chapter: {ch.get('title', '')} | Spoken beat: {ch_text[i*q_len:(i+1)*q_len]}"
+                for i in range(len(scene_qs))
+            ]
 
         clips = fetch_scene_aligned_clips(
             scene_queries=scene_qs,
@@ -452,8 +429,8 @@ def main():
             prefix=cid,
             used_ids=used_video_ids,
             pixabay_key=pixabay_key,
-            pexels_key=pexels_key,
             beat_contexts=beat_contexts,
+            allow_portrait=False,  # Landscape HD works cleanly for BOTH YouTube 16:9 AND center-cropped Full-Screen 9:16!
         )
         ch["broll_videos"] = [str(p) for p in clips]
         total_videos += len(clips)
@@ -462,9 +439,7 @@ def main():
         if clips and extract_thumbnail_frame(clips[0], out_jpg):
             ch["broll_image"] = str(out_jpg)
         else:
-            raw = fetch_wikimedia_photo(base_q or FALLBACK_PHOTO_QUERIES[idx % len(FALLBACK_PHOTO_QUERIES)], used_photo_urls)
-            if not raw:
-                raw = fetch_wikimedia_photo(FALLBACK_PHOTO_QUERIES[idx % len(FALLBACK_PHOTO_QUERIES)], used_photo_urls)
+            raw = fetch_wikimedia_photo(FALLBACK_PHOTO_QUERIES[idx % len(FALLBACK_PHOTO_QUERIES)], used_photo_urls)
             if raw:
                 grade_dark_noir(raw, out_jpg)
                 ch["broll_image"] = str(out_jpg)
@@ -472,7 +447,7 @@ def main():
                 ch["broll_image"] = None
 
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[OK] AI-Verified Scene-Aligned HD Cinema B-roll fetched: {total_videos} clips across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
+    print(f"[OK] OpenDurian Fast-Cut B-roll fetched: {total_videos} verified clips across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
 
 
 if __name__ == "__main__":

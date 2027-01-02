@@ -227,37 +227,40 @@ Requirements:
    - Spell out numbers in spoken Thai words inside `text` (e.g., "เจ็ดสิบแปดเปอร์เซ็นต์", "ยี่สิบสี่ชั่วโมง") so TTS reads fluently with zero glitches!
    - Include 2-3 `<short pause>` tags per chapter at dramatic beats.
    - NO markdown symbols (`**`, `#`, `*`), NO parentheses, NO brackets inside `text`.
-3. Minimalist Thai subtitles (`captions`): 8 to 12 short, natural single-line Thai conversational subtitle phrases per chapter (max 28 characters per line), each as `[full_line, highlight_phrase]` where `highlight_phrase` is an exact substring of `full_line`.
-4. **STRICT SCENE-BY-SCENE REAL VIDEO ALIGNMENT (`scene_queries`):**
-   - For EACH chapter, provide `scene_queries`: an ordered array of **4 SIMPLE, LITERAL, PIXABAY-FRIENDLY 2-word English stock-video queries** matching **Quarter 1, Quarter 2, Quarter 3, and Quarter 4** of that exact chapter's spoken `text` in chronological order!
-   - CRITICAL PIXABAY RULE: Keep every query to **EXACTLY 2 simple concrete visual words** that real stock footage websites actually have (GOOD: `"business meeting"`, `"office laptop"`, `"man thinking"`, `"human eye"`, `"counting money"`, `"credit card"`, `"couple talking"`, `"smartphone night"`, `"shopping mall"`, `"chess game"`, `"reading book"`, `"writing notebook"`, `"cafe conversation"`, `"traffic night"`, `"clock ticking"`. BAD: NEVER use hyper-specific movie scripts like `"interrogation dark room"` or `"flipping coin hand"` or `"touching nose lying"` because stock libraries return random unrelated clips!).
+3. **OPENDURIAN FAST-CUT BEAT-BY-BEAT SYNC (`beats`):**
+   - Break EACH chapter's spoken `text` chronologically into **8 short 4-5 second beats** (`beats` array of 8 objects) so every single spoken sentence cuts IMMEDIATELY to a matching real-life video clip + dual-layer kinetic Thai caption!
+   - Each beat object MUST contain:
+     - `"caption"`: short natural Thai subtitle phrase matching that exact 4-5s beat (max 30 chars)
+     - `"pop_word"`: 1-3 punchy Thai highlight words from `caption` (max 14 chars, e.g. `"แฮ็กสมอง"`, `"ปลายเท้าชี้"`, `"โดนเอาเปรียบ"`) that pop BIG in bright yellow mid-screen! (Leave `""` on calm connective beats so pops feel impactful on ~60% of beats.)
+     - `"visual_query"`: **EXACTLY 2 simple concrete visual English words** that Pixabay actually has real film footage of, LITERALLY depicting what that beat says! (GOOD: `"business meeting"`, `"office laptop"`, `"human eye"`, `"man thinking"`, `"cafe conversation"`, `"counting money"`, `"credit card"`, `"smartphone night"`, `"couple talking"`, `"shopping mall"`, `"chess game"`, `"reading book"`, `"writing notebook"`, `"serious man"`, `"walking city"`. NEVER use unfilmable movie jargon!)
    - Also output `topic_category`: one of `"money"`, `"workplace"`, `"relationship"`, `"negotiation"`, `"body_language"`, `"habits"`, `"marketing"`, `"psychology"`.
 
 Return ONLY this exact JSON schema:
 {{
   "episode_id": "{ep_id}",
   "topic_category": "money | workplace | relationship | negotiation | body_language | habits | marketing | psychology",
-  "youtube_title": "{ep_id}: ... (max 95 chars, compelling Thai click-worthy title)",
-  "youtube_description": "3 short engaging Thai paragraphs + comment question + hashtags",
-  "facebook_caption": "Punchy Thai Facebook Reels/Video caption + comment CTA + 6 hashtags",
+  "youtube_title": "{ep_id}: ... (max 95 chars, compelling everyday Thai title, NO English academic jargon)",
+  "youtube_description": "3 short engaging Thai paragraphs + 1-word binary comment question + hashtags",
+  "facebook_caption": "Punchy Thai Facebook Reels caption + 1-word binary comment CTA + 5 hashtags",
   "tags": ["จิตวิทยา", "จิตวิทยาด้านมืด", "พัฒนาตัวเอง", "รหัสจิตวิทยา", "...3 more topic tags"],
   "thumbnail": {{
-    "badge": "{ep_id} • DARK PSYCHOLOGY",
+    "badge": "{ep_id} • DARK MIND LAB",
     "line1": "2-4 punchy Thai words",
-    "line2": "2-4 punchy Thai words (red/gold highlight)",
+    "line2": "2-4 punchy Thai words (yellow highlight)",
     "sub": "short subline max 34 chars"
   }},
   "chapters": [
     {{
-      "kicker": "{ep_id} • DARK PSYCHOLOGY",
-      "title": "short Thai chapter headline (max 24 chars)",
-      "title_hl": "exact substring of title to highlight",
+      "kicker": "{ep_id} • DARK MIND LAB",
+      "title": "short Thai chapter headline (max 34 chars, NO English jargon)",
+      "title_hl": "exact substring of title to highlight in yellow",
       "sub": "short Thai subheadline (max 38 chars)",
-      "scene_queries": ["beat 1 visual query (2-3 English words)", "beat 2 visual query", "beat 3 visual query", "beat 4 visual query"],
-      "broll_query": "primary 2-3 English words matching chapter topic",
-      "style": "calm, deep, reflective late-night Thai documentary storyteller",
+      "style": "sharp, engaging, warm Thai adult psychology storyteller (OpenDurian How-To energy)",
       "text": "125-155 spoken Thai words with <short pause>",
-      "captions": [["short phrase 1", "highlight 1"], ["short phrase 2", "highlight 2"]]
+      "beats": [
+        {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_query": "two words"}},
+        {{"caption": "short phrase 2", "pop_word": "", "visual_query": "two words"}}
+      ]
     }}
   ]
 }}"""
@@ -289,6 +292,10 @@ Return ONLY this exact JSON schema:
                 ch["text"] = clean_spoken_thai(ch["text"])
                 if not ch.get("title_hl") or ch["title_hl"] not in ch.get("title", ""):
                     ch["title_hl"] = ch.get("title", "")[:10]
+                beats = ch.get("beats") or []
+                if beats:
+                    ch["captions"] = [[str(b.get("caption", "")).strip(), str(b.get("pop_word", "")).strip()] for b in beats if str(b.get("caption", "")).strip()]
+                    ch["scene_queries"] = [str(b.get("visual_query", "")).strip() for b in beats if str(b.get("visual_query", "")).strip()]
                 if not ch.get("captions"):
                     ch["captions"] = [[ch["title"], ch["title_hl"]]]
                 ch.setdefault("diagram", {})

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import math
 import shutil
@@ -20,11 +21,10 @@ FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 FPS = 24
 
-# Moody late-night cinematic dark-warm film grade (eval=init -> 4x faster on cloud CPU!)
+# Crisp high-contrast OpenDurian / Netflix documentary look (bright enough for instant Frame 0 clarity, dark enough for yellow/white typography to pop!)
 CINEMA_GRADE = (
-    "eq=contrast=1.08:saturation=0.72:brightness=-0.04,"
-    "colorbalance=rs=0.04:gs=0.01:bs=-0.04,"
-    "vignette=PI/4.5:eval=init"
+    "eq=contrast=1.08:saturation=0.88:brightness=-0.03,"
+    "vignette=PI/5.0:eval=init"
 )
 
 
@@ -59,25 +59,83 @@ def probe_duration(p: Path) -> float:
         return 0.0
 
 
-def normalize_video_slice(src_video: Path, target_dur: float, out_mp4: Path, width: int, height: int, fade_in: bool = True, grade: str | None = None):
-    """Normalizes a real live-action HD clip to exact cinema dimensions with episode-specific film LUT + smooth dip-fade."""
+def compute_beat_schedule(ch: dict) -> list[dict]:
+    """
+    Computes exact synchronized timing for EVERY 4-5s beat inside a chapter so that:
+    VIDEO SHOT CUT == YELLOW POP-WORD == FULL SENTENCE SUBTITLE AT THE EXACT SAME MILLISECOND!
+    """
+    t0 = float(ch["start"])
+    ch_dur = float(ch["duration"])
+    beats_raw = ch.get("beats") or []
+    if not beats_raw:
+        caps = ch.get("captions") or [[ch.get("title", ""), ch.get("title_hl", "")]]
+        beats_raw = [
+            {
+                "caption": c[0] if isinstance(c, list) else str(c),
+                "pop_word": (c[1] if isinstance(c, list) and len(c) > 1 else ""),
+            }
+            for c in caps
+        ]
+
+    weights = [max(6, len(str(b.get("caption") or ""))) for b in beats_raw]
+    tot_w = max(1, sum(weights))
+    vids = [Path(v) for v in (ch.get("broll_videos") or []) if v and Path(v).exists()]
+
+    scheduled = []
+    cur = t0
+    rem = ch_dur
+    n = len(beats_raw)
+    for i, b in enumerate(beats_raw):
+        dur = round(rem, 3) if i == n - 1 else round(ch_dur * (weights[i] / tot_w), 3)
+        dur = max(1.2, dur)
+        rem = max(0.2, rem - dur)
+        vp = vids[i % len(vids)] if vids else None
+        # If cycling back to an earlier video, offset start so it shows a fresh part of the clip
+        clip_offset = 0.3 if i < len(vids) else 4.5
+        scheduled.append({
+            "idx": i,
+            "start": cur,
+            "end": cur + dur,
+            "duration": dur,
+            "caption": esc_ass(b.get("caption", "")),
+            "pop_word": esc_ass(b.get("pop_word", "")),
+            "video": vp,
+            "offset": clip_offset,
+        })
+        cur += dur
+    return scheduled
+
+
+def normalize_video_slice(
+    src_video: Path,
+    target_dur: float,
+    out_mp4: Path,
+    width: int,
+    height: int,
+    fade_in: bool = False,
+    grade: str | None = None,
+    start_offset: float = 0.3,
+):
+    """Normalizes a real live-action HD clip to exact Full-Screen 16:9 or 9:16 cinema dimensions (fast parallel-safe)."""
     src_dur = probe_duration(src_video)
-    fade_f = ",fade=t=in:st=0:d=0.28" if fade_in else ""
+    fade_f = ",fade=t=in:st=0:d=0.18" if fade_in else ""
     active_grade = (grade or CINEMA_GRADE).strip()
     vf = (
         f"scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},"
         f"fps={FPS},setsar=1,{active_grade}{fade_f},format=yuv420p"
     )
-    in_flags = ["-stream_loop", "-1"] if (src_dur <= 0 or src_dur < target_dur + 0.5) else (["-ss", "0.4"] if src_dur > target_dur + 1.5 else [])
+    if src_dur <= 0 or src_dur < target_dur + 0.4:
+        in_flags = ["-stream_loop", "-1"]
+    elif src_dur > target_dur + start_offset + 0.8:
+        in_flags = ["-ss", f"{start_offset:.2f}"]
+    else:
+        in_flags = []
+
     cmd = [
-        FFMPEG, "-y",
-        *in_flags,
-        "-i", str(src_video),
-        "-t", f"{target_dur:.3f}",
-        "-an",
-        "-vf", vf,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        FFMPEG, "-y", *in_flags, "-i", str(src_video),
+        "-t", f"{target_dur:.3f}", "-an", "-vf", vf,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         str(out_mp4),
     ]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -89,18 +147,18 @@ def make_fallback_photo_clip(photo_path: Path | None, target_dur: float, out_mp4
         vf = (
             f"scale={int(width * 1.12)}:{int(height * 1.12)}:force_original_aspect_ratio=increase,"
             f"crop={int(width * 1.12)}:{int(height * 1.12)},"
-            f"zoompan=z='min(zoom+0.0005,1.10)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps={FPS},"
-            f"{CINEMA_GRADE},fade=t=in:st=0:d=0.28,format=yuv420p"
+            f"zoompan=z='min(zoom+0.0007,1.10)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps={FPS},"
+            f"{CINEMA_GRADE},format=yuv420p"
         )
         cmd = [
             FFMPEG, "-y", "-loop", "1", "-i", str(photo_path),
             "-t", f"{target_dur:.3f}", "-an", "-vf", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
             str(out_mp4),
         ]
     else:
         cmd = [
-            FFMPEG, "-y", "-f", "lavfi", "-i", f"color=c=0x0a0d14:s={width}x{height}:r={FPS}",
+            FFMPEG, "-y", "-f", "lavfi", "-i", f"color=c=0x0b0f19:s={width}x{height}:r={FPS}",
             "-t", f"{target_dur:.3f}", "-an",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
             str(out_mp4),
@@ -108,70 +166,68 @@ def make_fallback_photo_clip(photo_path: Path | None, target_dur: float, out_mp4
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def build_master_16x9_montage(manifest: dict) -> Path:
-    seg_dir = BUILD_DIR / "cinema_segs"
+def build_synced_montage(manifest: dict, width: int, height: int, tag: str) -> tuple[Path, list[list[dict]]]:
+    """
+    Renders ALL beat-synced fast-cut slices (3.5-5s each) in parallel across 4 CPU workers
+    for exact 1-to-1 Speech-to-Visual Sync in BOTH 16:9 YouTube and Full-Screen 9:16 Reels!
+    """
+    seg_dir = BUILD_DIR / f"segs_{tag}"
     seg_dir.mkdir(parents=True, exist_ok=True)
-    seg_paths: list[Path] = []
     mood_grade = (manifest.get("color_mood") or {}).get("ffmpeg_grade") or CINEMA_GRADE
+
+    all_chapter_beats: list[list[dict]] = []
+    tasks = []
+    ordered_seg_paths: list[Path] = []
 
     for ch_idx, ch in enumerate(manifest["chapters"]):
         cid = ch["id"]
-        ch_dur = float(ch["duration"])
-        vids = [Path(v) for v in (ch.get("broll_videos") or []) if v and Path(v).exists()]
+        beats = compute_beat_schedule(ch)
+        all_chapter_beats.append(beats)
+        photo = Path(ch["broll_image"]) if ch.get("broll_image") else None
+        for bi, b in enumerate(beats):
+            out_seg = seg_dir / f"{cid}_b{bi+1:02d}.mp4"
+            ordered_seg_paths.append(out_seg)
+            # NEVER fade in on frame 0:00 (ch_idx==0 and bi==0) so Cover & Hook are instant bright video!
+            tasks.append((b["video"], photo, b["duration"], out_seg, width, height, False, mood_grade, b["offset"]))
 
-        if vids:
-            n = len(vids)
-            base_slice = ch_dur / n
-            rem = ch_dur
-            for i, vp in enumerate(vids):
-                sdur = rem if i == n - 1 else round(base_slice, 3)
-                rem = max(0.2, rem - sdur)
-                out_seg = seg_dir / f"{cid}_s{i+1:02d}.mp4"
-                # CRITICAL: NEVER fade from black on ch_idx==0, i==0 so Frame 0:00 is instant bright cinema (fixes 63% 2s drop-off & black covers!)
-                normalize_video_slice(vp, sdur, out_seg, 1920, 1080, fade_in=(i == 0 and ch_idx > 0), grade=mood_grade)
-                seg_paths.append(out_seg)
+    def _run_one(item):
+        vp, photo, dur, out_seg, w, h, fi, gr, off = item
+        if vp and vp.exists():
+            normalize_video_slice(vp, dur, out_seg, w, h, fade_in=fi, grade=gr, start_offset=off)
         else:
-            out_seg = seg_dir / f"{cid}_fb.mp4"
-            photo = Path(ch["broll_image"]) if ch.get("broll_image") else None
-            make_fallback_photo_clip(photo, ch_dur, out_seg, 1920, 1080)
-            seg_paths.append(out_seg)
+            make_fallback_photo_clip(photo, dur, out_seg, w, h)
 
-    concat_txt = BUILD_DIR / "cinema_concat.txt"
-    concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in seg_paths) + "\n", encoding="utf-8")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(_run_one, tasks))
 
-    master_raw = BUILD_DIR / "master_cinema_16x9_raw.mp4"
+    concat_txt = BUILD_DIR / f"concat_{tag}.txt"
+    concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in ordered_seg_paths) + "\n", encoding="utf-8")
+
+    master_raw = BUILD_DIR / f"master_{tag}_raw.mp4"
     subprocess.run(
         [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(master_raw)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    print(f"[OK] Assembled real live-action 16:9 cinema montage ({len(seg_paths)} shots) -> {master_raw.name}", flush=True)
-    return master_raw
+    print(f"[OK] Assembled OpenDurian Fast-Cut {tag} montage ({len(ordered_seg_paths)} synced beats) -> {master_raw.name}", flush=True)
+    return master_raw, all_chapter_beats
 
 
-def build_minimalist_ass_9x16(manifest: dict) -> Path:
+def build_opendurian_ass_9x16(manifest: dict, all_chapter_beats: list[list[dict]]) -> Path:
     """
-    Minimalist Late-Night Cinema + Tasteful Key-Topic Motion Graphics (9:16),
-    dynamically adapting to the episode's rotating framing mode (16:9 letterbox / 2.25:1 anamorphic / 3:2 tall editorial)
-    and rotating cinema accent color so no two episodes feel repetitive!
+    OpenDurian How-To Viral Full-Screen 9:16 Style:
+    - Full-bleed 1080x1920 real live-action HD video (NO black bars!)
+    - Top-right clean brand pill: DARK MIND LAB
+    - INSTANT Frame 0 (0:00:00.00) bold 78pt Yellow-White Hook Cover Headline (zero black screen, high Reels-grid CTR!)
+    - Dual-Layer Kinetic Captions synced to the exact millisecond of every 4-5s video cut:
+        * Layer 1 (Eye-level y=960): Huge 76pt bright yellow (#FACC15) 1-3 word PUNCH POPUP with crisp thick black outline!
+        * Layer 2 (Lower-third y=1440): Crisp 52pt bold white full sentence with thick black outline (100% clear of FB UI!)
+    - Subtle animated gold progress rail along very top (y=12)
     """
     W, H = 1080, 1920
-    ass_path = Path("/tmp/dark_cinema_9x16.ass")
+    ass_path = Path("/tmp/opendurian_9x16.ass")
     total_dur = float(manifest["total_duration"])
     dur_ms = int(round(total_dur * 1000))
-    fm = manifest.get("reel_frame_mode") or {}
-    box_h = int(fm.get("box_h", 608))
-    box_y = int(fm.get("box_y", 656))
-    brand_y = int(fm.get("brand_y", box_y - 56))
-    sub_y = int(fm.get("sub_y", box_y + box_h + 78))
-    prog_y = box_y + box_h - 3
-    rule_y = brand_y - 38
-    sub_hdr_y = rule_y - 42
-    title_y = rule_y - 114
-    kicker_y = rule_y - 186
-    pill_top = box_y + 28
-    pill_bot = pill_top + 60
-    pill_mid = pill_top + 30
-    mood_acc = hex_to_ass_c((manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
+    acc = "&H0015CCFA&"  # Vibrant viral OpenDurian Yellow (#FACC15 in BGR)
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -182,119 +238,99 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Brand,Kanit,24,&H35FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1
-Style: Kicker,Kanit,28,{mood_acc},{mood_acc},&H00000000,&H00000000,1,0,0,0,100,100,2.4,0,1,0,0,5,55,55,0,1
-Style: TopicTitle,Kanit,64,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2.5,1,5,50,50,0,1
-Style: TopicSub,Kanit,34,&H18E2E8F0,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0.4,0,1,0,0,5,60,60,0,1
-Style: CalloutText,Kanit,32,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1
-Style: SubMinimal,Kanit,50,&H00FFFFFF,&H00FFFFFF,&H80000000,&H00000000,1,0,0,0,100,100,0.4,0,1,1.2,0,5,55,55,0,1
-Style: Vec,Kanit,20,{mood_acc},{mood_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+Style: Brand,Kanit,26,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,2.0,0,1,2,0,9,40,48,118,1
+Style: CoverBadge,Kanit,34,&H0015CCFA,&H0015CCFA,&H00000000,&H80000000,1,0,0,0,100,100,2.0,0,1,4,2,5,55,55,0,1
+Style: CoverTitle,Kanit,76,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,7,4,5,55,55,0,1
+Style: ChBanner,Kanit,52,&H0015CCFA,&H0015CCFA,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,5.5,3,5,60,60,0,1
+Style: PopWord,Kanit,76,&H0015CCFA,&H0015CCFA,&H00000000,&H90000000,1,0,0,0,100,100,0.5,0,1,7,4,5,60,60,0,1
+Style: SubFull,Kanit,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,5.5,3,5,55,55,0,1
+Style: Vec,Kanit,20,&H0015CCFA,&H0015CCFA,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     ev = [
-        f"Dialogue: 10,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,{brand_y})}}DARK MIND LAB",
-        f"Dialogue: 15,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
-        f"{{\\an7\\pos(0,0)\\1c{mood_acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
+        # Subtle top-right frosted pill behind brand name (OpenDurian signature!)
+        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H48&\\bord0\\shad0\\p1}}m 745 106 l 1044 106 l 1044 156 l 745 156{{\\p0}}",
+        f"Dialogue: 12,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,DARK MIND LAB",
+        # Hair-thin yellow progress rail along very top edge
+        f"Dialogue: 15,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(0,0,0,10)\\t(0,{dur_ms},\\clip(0,0,1080,10))\\p1}}m 0 0 l 1080 0 l 1080 8 l 0 8{{\\p0}}",
     ]
 
     for ch_idx, ch in enumerate(manifest["chapters"]):
-        t0, t1, vo_dur = float(ch["start"]), float(ch["end"]), float(ch["vo_duration"])
-        acc = hex_to_ass_c(ch.get("accent") or (manifest.get("color_mood") or {}).get("accent", "#F59E0B"))
-        card_end = min(t1 - 0.3, t0 + 4.0)
-
-        kicker = esc_ass(ch.get("kicker", ""))
-        title = esc_ass(ch.get("title", ""))[:44]
+        t0, t1 = float(ch["start"]), float(ch["end"])
+        title = esc_ass(ch.get("title", ""))[:36]
         hl = esc_ass(ch.get("title_hl", ""))
-        sub = esc_ass(ch.get("sub", ""))[:48]
-        styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else title
+        kicker = esc_ass(ch.get("kicker", ""))
+        styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else f"{{\\1c{acc}}}{title}"
 
-        # Frame 0 (ch_idx==0): INSTANT visibility at 0:00:00.00 (no fade-in delay!) so Facebook's 0:00 cover & 0-2s hook POP immediately!
         if ch_idx == 0:
+            # INSTANT Frame 0 (0:00:00.00) OpenDurian Viral Cover Headline!
+            c_end = min(t1 - 0.3, 3.2)
+            # Soft dark scrim behind upper title so cover text is 100% crisp on ANY footage
             ev.append(
-                f"Dialogue: 16,0:00:00.00,{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(0,320)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
+                f"Dialogue: 13,0:00:00.00,{fmt_ass_time(c_end)},Vec,,0,0,0,,"
+                f"{{\\an7\\pos(0,0)\\1c&H000000&\\alpha&H55&\\bord0\\shad0\\fad(0,260)\\p1}}m 0 310 l 1080 310 l 1080 650 l 0 650{{\\p0}}"
             )
             if kicker:
-                ev.append(f"Dialogue: 17,0:00:00.00,{fmt_ass_time(card_end)},Kicker,,0,0,0,,{{\\an5\\pos(540,{kicker_y})\\1c{acc}\\fad(0,300)}}{kicker}")
-            if title:
-                ev.append(f"Dialogue: 18,0:00:00.00,{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,{{\\an5\\pos(540,{title_y})\\fad(0,320)}}{styled_title}")
-            if sub:
-                ev.append(f"Dialogue: 17,0:00:00.00,{fmt_ass_time(card_end)},TopicSub,,0,0,0,,{{\\an5\\pos(540,{sub_hdr_y})\\fad(0,320)}}{sub}")
+                ev.append(f"Dialogue: 16,0:00:00.00,{fmt_ass_time(c_end)},CoverBadge,,0,0,0,,{{\\an5\\pos(540,368)\\fad(0,260)}}{kicker}")
+            ev.append(f"Dialogue: 18,0:00:00.00,{fmt_ass_time(c_end)},CoverTitle,,0,0,0,,{{\\an5\\pos(540,510)\\fad(0,260)}}{styled_title}")
         else:
+            # Crisp animated Chapter Topic Pill at top-center (y=360) for 3.2s on every key point!
+            c_end = min(t1 - 0.3, t0 + 3.2)
             ev.append(
-                f"Dialogue: 16,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(540,{rule_y - 3},540,{rule_y + 6})\\t(0,360,\\clip(300,{rule_y - 3},780,{rule_y + 6}))\\fad(120,320)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
-            )
-            if kicker:
-                ev.append(
-                    f"Dialogue: 17,{fmt_ass_time(t0 + 0.08)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,"
-                    f"{{\\an5\\move(540,{kicker_y + 15},540,{kicker_y},0,280)\\1c{acc}\\fad(200,300)}}{kicker}"
-                )
-            if title:
-                ev.append(
-                    f"Dialogue: 18,{fmt_ass_time(t0 + 0.14)},{fmt_ass_time(card_end)},TopicTitle,,0,0,0,,"
-                    f"{{\\an5\\move(540,{title_y + 18},540,{title_y},0,320)\\fscx96\\fscy96\\t(0,260,\\fscx100\\fscy100)\\fad(200,320)}}{styled_title}"
-                )
-            if sub:
-                ev.append(
-                    f"Dialogue: 17,{fmt_ass_time(t0 + 0.24)},{fmt_ass_time(card_end)},TopicSub,,0,0,0,,"
-                    f"{{\\an5\\move(540,{sub_hdr_y + 14},540,{sub_hdr_y},0,300)\\fad(220,320)}}{sub}"
-                )
-
-        if vo_dur >= 14.0 and sub:
-            pill_t0 = t0 + vo_dur * 0.44
-            pill_t1 = min(t1 - 0.5, pill_t0 + 3.8)
-            ev.append(
-                f"Dialogue: 16,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,{pill_top - 4},40,{pill_bot + 4})\\t(0,320,\\clip(40,{pill_top - 4},1040,{pill_bot + 4}))\\fad(150,320)\\p1}}m 40 {pill_top} l 760 {pill_top} l 760 {pill_bot} l 40 {pill_bot}{{\\p0}}"
+                f"Dialogue: 13,{fmt_ass_time(t0)},{fmt_ass_time(c_end)},Vec,,0,0,0,,"
+                f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H40&\\bord0\\shad0\\clip(60,305,60,425)\\t(0,260,\\clip(60,305,1020,425))\\fad(100,260)\\p1}}m 60 310 l 1020 310 l 1020 420 l 60 420{{\\p0}}"
             )
             ev.append(
-                f"Dialogue: 17,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,320)\\p1}}m 40 {pill_top} l 48 {pill_top} l 48 {pill_bot} l 40 {pill_bot}{{\\p0}}"
+                f"Dialogue: 15,{fmt_ass_time(t0)},{fmt_ass_time(c_end)},Vec,,0,0,0,,"
+                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(100,260)\\p1}}m 60 310 l 74 310 l 74 420 l 60 420{{\\p0}}"
             )
             ev.append(
-                f"Dialogue: 18,{fmt_ass_time(pill_t0 + 0.08)},{fmt_ass_time(pill_t1)},CalloutText,,0,0,0,,"
-                f"{{\\an4\\move(54,{pill_mid},68,{pill_mid},0,280)\\fad(200,320)}}{sub[:36]}"
+                f"Dialogue: 18,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(c_end)},ChBanner,,0,0,0,,"
+                f"{{\\an5\\pos(548,365)\\fad(140,260)}}{styled_title}"
             )
 
-        caps = ch.get("captions", [])
-        if not caps:
-            continue
-        weights = [max(5, len(c[0] if isinstance(c, list) else str(c))) for c in caps]
-        tot_w = max(1, sum(weights))
-        cur, usable = t0 + 0.14, max(2.0, vo_dur - 0.45)
-        for ci, item in enumerate(caps):
-            ctxt = esc_ass(item[0] if isinstance(item, list) else str(item))
-            kw = esc_ass(item[1] if (isinstance(item, list) and len(item) > 1) else "")
-            cs, ce = cur, min(t1 - 0.06, cur + usable * (weights[ci] / tot_w))
-            cur = ce
-            if kw and kw in ctxt:
-                styled_cap = ctxt.replace(kw, f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1)
-            else:
-                styled_cap = ctxt
+        # Dual-Layer Beat-Synced Captions!
+        beats = all_chapter_beats[ch_idx] if ch_idx < len(all_chapter_beats) else []
+        for bi, b in enumerate(beats):
+            cs, ce = b["start"], max(b["start"] + 0.4, b["end"] - 0.04)
+            cap = b["caption"]
+            pw = b["pop_word"]
+
+            # Layer 1: Huge Yellow Eye-Level Punch Popup (skip on first beat of ch0 while big cover title is showing)
+            if pw and not (ch_idx == 0 and bi == 0):
+                ev.append(
+                    f"Dialogue: 24,{fmt_ass_time(cs)},{fmt_ass_time(ce)},PopWord,,0,0,0,,"
+                    f"{{\\an5\\pos(540,940)\\fscx88\\fscy88\\t(0,110,\\fscx104\\fscy104)\\t(110,190,\\fscx100\\fscy100)\\fad(60,60)}}{pw}"
+                )
+
+            # Layer 2: Crisp Full Sentence Subtitle at Lower Third (y=1430) with highlighted keyword
+            styled_cap = cap.replace(pw, f"{{\\1c{acc}}}{pw}{{\\1c&HFFFFFF&}}", 1) if (pw and pw in cap) else cap
             ev.append(
-                f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-                f"{{\\an5\\pos(540,{sub_y})\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled_cap}"
+                f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubFull,,0,0,0,,"
+                f"{{\\an5\\pos(540,1430)\\fad(60,60)}}{styled_cap}"
             )
 
     ass_path.write_text(header + "\n".join(ev) + "\n", encoding="utf-8")
     return ass_path
 
 
-def build_minimalist_ass_16x9(manifest: dict) -> Path:
+def build_opendurian_ass_16x9(manifest: dict, all_chapter_beats: list[list[dict]]) -> Path:
     """
-    Full-screen 1920x1080 YouTube Cinema Documentary + Animated Key-Topic Cards & Callouts:
-    - Sleek 3px bottom cinema progress line
-    - Animated left-aligned documentary lower-third/upper-third Topic Card on every chapter start (4s)
-    - Mid-chapter frosted Key-Insight Callout Badge sliding into top-right (3.8s)
-    - Crisp minimalist white Thai subtitles with kinetic gold/crimson keyword highlight!
+    Full-Screen 1920x1080 YouTube Pro Fast-Cut Documentary Style:
+    - Fast 4-5s beat-synced real HD video cuts
+    - Top-right clean brand pill: DARK MIND LAB
+    - Animated Documentary Chapter Topic Cards (3.8s)
+    - Dual-Layer Kinetic YouTube Text: Yellow Keyword Punch Callout + Crisp 54pt Lower-Third Subtitle
     """
     W, H = 1920, 1080
-    ass_path = Path("/tmp/dark_cinema_16x9.ass")
+    ass_path = Path("/tmp/opendurian_16x9.ass")
     total_dur = float(manifest["total_duration"])
     dur_ms = int(round(total_dur * 1000))
+    acc = "&H0015CCFA&"  # Vibrant Yellow (#FACC15)
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -305,92 +341,61 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Brand,Kanit,24,&H45FFFFFF,&H00FFFFFF,&H90000000,&H00000000,0,0,0,0,100,100,3.5,0,1,1,0,7,76,76,56,1
-Style: Kicker,Kanit,28,&H000B9EF5,&H000B9EF5,&H80000000,&H00000000,1,0,0,0,100,100,2.8,0,1,1.5,1,4,80,80,0,1
-Style: ChTitle,Kanit,64,&H00FFFFFF,&H00FFFFFF,&H70000000,&H80000000,1,0,0,0,100,100,0.4,0,1,3,2,4,80,80,0,1
-Style: ChSub,Kanit,34,&H15E2E8F0,&H00FFFFFF,&H80000000,&H00000000,0,0,0,0,100,100,0.4,0,1,2,1,4,80,80,0,1
-Style: CalloutText,Kanit,30,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,4,40,40,0,1
-Style: SubMinimal,Kanit,52,&H00FFFFFF,&H00FFFFFF,&H50000000,&H90000000,0,0,0,0,100,100,0.4,0,1,2.6,2,5,120,120,0,1
-Style: Vec,Kanit,20,&H000B9EF5,&H000B9EF5,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+Style: Brand,Kanit,26,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,2.5,0,1,2,0,9,40,60,46,1
+Style: Kicker,Kanit,30,&H0015CCFA,&H0015CCFA,&H00000000,&H80000000,1,0,0,0,100,100,2.4,0,1,3,1,4,80,80,0,1
+Style: ChTitle,Kanit,66,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,5,3,4,80,80,0,1
+Style: PopWord,Kanit,66,&H0015CCFA,&H0015CCFA,&H00000000,&H90000000,1,0,0,0,100,100,0.5,0,1,6,3,5,120,120,0,1
+Style: SubFull,Kanit,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,5,2,5,120,120,0,1
+Style: Vec,Kanit,20,&H0015CCFA,&H0015CCFA,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     ev = [
-        f"Dialogue: 10,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Brand,,0,0,0,,DARK MIND LAB",
-        # Sleek 4px cinema progress rail along the very bottom edge (y=1076..1080)
-        f"Dialogue: 15,{fmt_ass_time(0)},{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
-        f"{{\\an7\\pos(0,0)\\1c&H0B9EF5&\\alpha&H35&\\bord0\\shad0\\clip(0,1074,0,1080)\\t(0,{dur_ms},\\clip(0,1074,1920,1080))\\p1}}m 0 1076 l 1920 1076 l 1920 1080 l 0 1080{{\\p0}}",
+        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H48&\\bord0\\shad0\\p1}}m 1560 36 l 1875 36 l 1875 84 l 1560 84{{\\p0}}",
+        f"Dialogue: 12,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,DARK MIND LAB",
+        f"Dialogue: 15,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(0,1072,0,1080)\\t(0,{dur_ms},\\clip(0,1072,1920,1080))\\p1}}m 0 1074 l 1920 1074 l 1920 1080 l 0 1080{{\\p0}}",
     ]
 
-    for ch in manifest["chapters"]:
-        t0, t1, vo_dur = float(ch["start"]), float(ch["end"]), float(ch["vo_duration"])
-        acc = hex_to_ass_c(ch.get("accent", "#F59E0B"))
-        card_end = min(t1 - 0.3, t0 + 4.2)
-
+    for ch_idx, ch in enumerate(manifest["chapters"]):
+        t0, t1 = float(ch["start"]), float(ch["end"])
+        card_end = min(t1 - 0.3, t0 + 3.8)
         kicker = esc_ass(ch.get("kicker", ""))
-        title = esc_ass(ch.get("title", ""))[:46]
+        title = esc_ass(ch.get("title", ""))[:44]
         hl = esc_ass(ch.get("title_hl", ""))
-        sub = esc_ass(ch.get("sub", ""))[:52]
-        styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else title
+        styled_title = title.replace(hl, f"{{\\1c{acc}}}{hl}{{\\1c&HFFFFFF&}}", 1) if (hl and hl in title) else f"{{\\1c{acc}}}{title}"
 
-        # Animated Documentary Chapter Card (frosted obsidian panel + vertical gold bar sweeping down)
+        # Animated Documentary Chapter Card (instant on ch0!)
+        fade_in_ms = 0 if ch_idx == 0 else 150
         ev.append(
-            f"Dialogue: 14,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H35&\\bord0\\shad0\\clip(76,126,76,332)\\t(0,340,\\clip(76,126,1180,332))\\fad(150,350)\\p1}}m 76 128 l 1160 128 l 1160 328 l 76 328{{\\p0}}"
+            f"Dialogue: 14,{fmt_ass_time(t0)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H38&\\bord0\\shad0\\fad({fade_in_ms},300)\\p1}}m 72 86 l 1200 86 l 1200 248 l 72 248{{\\p0}}"
         )
         ev.append(
-            f"Dialogue: 15,{fmt_ass_time(t0 + 0.05)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(76,128,88,128)\\t(0,320,\\clip(76,128,88,328))\\fad(150,350)\\p1}}m 76 128 l 86 128 l 86 328 l 76 328{{\\p0}}"
+            f"Dialogue: 15,{fmt_ass_time(t0)},{fmt_ass_time(card_end)},Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad({fade_in_ms},300)\\p1}}m 72 86 l 84 86 l 84 248 l 72 248{{\\p0}}"
         )
         if kicker:
-            ev.append(
-                f"Dialogue: 16,{fmt_ass_time(t0 + 0.12)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,"
-                f"{{\\an4\\move(96,162,114,162,0,280)\\1c{acc}\\fad(200,320)}}{kicker}"
-            )
-        if title:
-            ev.append(
-                f"Dialogue: 17,{fmt_ass_time(t0 + 0.18)},{fmt_ass_time(card_end)},ChTitle,,0,0,0,,"
-                f"{{\\an4\\move(96,228,114,228,0,300)\\fad(220,320)}}{styled_title}"
-            )
-        if sub:
-            ev.append(
-                f"Dialogue: 16,{fmt_ass_time(t0 + 0.28)},{fmt_ass_time(card_end)},ChSub,,0,0,0,,"
-                f"{{\\an4\\move(96,292,114,292,0,300)\\fad(240,320)}}{sub}"
-            )
+            ev.append(f"Dialogue: 16,{fmt_ass_time(t0)},{fmt_ass_time(card_end)},Kicker,,0,0,0,,{{\\an4\\pos(108,124)\\fad({fade_in_ms},300)}}{kicker}")
+        ev.append(f"Dialogue: 17,{fmt_ass_time(t0)},{fmt_ass_time(card_end)},ChTitle,,0,0,0,,{{\\an4\\pos(108,194)\\fad({fade_in_ms},300)}}{styled_title}")
 
-        # Mid-chapter Key-Insight Callout Badge sliding cleanly into top-right
-        if vo_dur >= 14.0 and sub:
-            pill_t0 = t0 + vo_dur * 0.44
-            pill_t1 = min(t1 - 0.5, pill_t0 + 3.8)
-            ev.append(
-                f"Dialogue: 14,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H32&\\bord0\\shad0\\clip(1844,54,1844,122)\\t(0,320,\\clip(1020,54,1844,122))\\fad(150,320)\\p1}}m 1040 58 l 1844 58 l 1844 118 l 1040 118{{\\p0}}"
-            )
-            ev.append(
-                f"Dialogue: 15,{fmt_ass_time(pill_t0)},{fmt_ass_time(pill_t1)},Vec,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,320)\\p1}}m 1040 58 l 1048 58 l 1048 118 l 1040 118{{\\p0}}"
-            )
-            ev.append(
-                f"Dialogue: 16,{fmt_ass_time(pill_t0 + 0.08)},{fmt_ass_time(pill_t1)},CalloutText,,0,0,0,,"
-                f"{{\\an4\\move(1090,88,1068,88,0,280)\\fad(200,320)}}{sub[:40]}"
-            )
+        beats = all_chapter_beats[ch_idx] if ch_idx < len(all_chapter_beats) else []
+        for bi, b in enumerate(beats):
+            cs, ce = b["start"], max(b["start"] + 0.4, b["end"] - 0.04)
+            cap = b["caption"]
+            pw = b["pop_word"]
 
-        caps = ch.get("captions", [])
-        if not caps:
-            continue
-        weights = [max(5, len(c[0] if isinstance(c, list) else str(c))) for c in caps]
-        tot_w = max(1, sum(weights))
-        cur, usable = t0 + 0.14, max(2.0, vo_dur - 0.45)
-        for ci, item in enumerate(caps):
-            ctxt = esc_ass(item[0] if isinstance(item, list) else str(item))
-            kw = esc_ass(item[1] if (isinstance(item, list) and len(item) > 1) else "")
-            cs, ce = cur, min(t1 - 0.06, cur + usable * (weights[ci] / tot_w))
-            cur = ce
-            styled_cap = ctxt.replace(kw, f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1) if (kw and kw in ctxt) else ctxt
+            if pw and not (ch_idx == 0 and bi == 0):
+                ev.append(
+                    f"Dialogue: 24,{fmt_ass_time(cs)},{fmt_ass_time(ce)},PopWord,,0,0,0,,"
+                    f"{{\\an5\\pos(960,845)\\fscx90\\fscy90\\t(0,110,\\fscx103\\fscy103)\\t(110,180,\\fscx100\\fscy100)\\fad(60,60)}}{pw}"
+                )
+            styled_cap = cap.replace(pw, f"{{\\1c{acc}}}{pw}{{\\1c&HFFFFFF&}}", 1) if (pw and pw in cap) else cap
             ev.append(
-                f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-                f"{{\\an5\\pos(960,965)\\fscx98\\fscy98\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled_cap}"
+                f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubFull,,0,0,0,,"
+                f"{{\\an5\\pos(960,965)\\fad(60,60)}}{styled_cap}"
             )
 
     ass_path.write_text(header + "\n".join(ev) + "\n", encoding="utf-8")
@@ -398,42 +403,30 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def mix_audio(manifest: dict) -> Path:
-    """Mixes studio Thai VO + ambient score + subtle cinematic SFX (boom/whoosh on chapter reveals, ping on insight callouts!)."""
     total_dur = float(manifest["total_duration"])
     out_wav = BUILD_DIR / "master_audio.wav"
     inputs = ["-stream_loop", "-1", "-i", str(AUDIO_DIR / "dark_bgm_loop.wav")]
-    fade_out = max(1.0, total_dur - 2.2)
+    fade_out = max(1.0, total_dur - 2.0)
     filters = [
-        f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.24,"
-        f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out:.3f}:d=2.2[bgm]"
+        f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.22,"
+        f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out:.3f}:d=2.0[bgm]"
     ]
     labels = ["[bgm]"]
     idx = 1
     for ch in manifest["chapters"]:
         inputs += ["-i", str(ch["audio_file"])]
-        d_ms = int(round((float(ch["start"]) + 0.12) * 1000))
-        filters.append(f"[{idx}:a]adelay={d_ms}|{d_ms},volume=1.08[vo{idx}]")
+        d_ms = int(round((float(ch["start"]) + 0.08) * 1000))
+        filters.append(f"[{idx}:a]adelay={d_ms}|{d_ms},volume=1.10[vo{idx}]")
         labels.append(f"[vo{idx}]")
         idx += 1
 
-        # Subtle cinema impact SFX on every key topic reveal!
         sfx = ch.get("sfx") or "boom"
         sfx_file = AUDIO_DIR / f"sfx_{sfx}.wav"
         if sfx_file.exists():
             inputs += ["-i", str(sfx_file)]
             sd_ms = int(round(float(ch["start"]) * 1000))
-            filters.append(f"[{idx}:a]adelay={sd_ms}|{sd_ms},volume=0.40[sfx{idx}]")
+            filters.append(f"[{idx}:a]adelay={sd_ms}|{sd_ms},volume=0.38[sfx{idx}]")
             labels.append(f"[sfx{idx}]")
-            idx += 1
-
-        # Crisp soft ping SFX when mid-chapter Key-Insight Callout slides in!
-        vo_dur = float(ch.get("vo_duration", 0))
-        ping_file = AUDIO_DIR / "sfx_ping.wav"
-        if vo_dur >= 14.0 and ping_file.exists():
-            inputs += ["-i", str(ping_file)]
-            p_ms = int(round((float(ch["start"]) + vo_dur * 0.44) * 1000))
-            filters.append(f"[{idx}:a]adelay={p_ms}|{p_ms},volume=0.32[png{idx}]")
-            labels.append(f"[png{idx}]")
             idx += 1
 
     filters.append(
@@ -448,6 +441,7 @@ def mix_audio(manifest: dict) -> Path:
 
 
 def render_thumbnail(manifest: dict):
+    """High-CTR 1280x720 OpenDurian-inspired bold yellow-white YouTube Thumbnail on real video frame."""
     tw, th = 1280, 720
     base = Image.new("RGB", (tw, th), (8, 10, 14))
     broll_path = manifest["chapters"][0].get("broll_image")
@@ -456,13 +450,13 @@ def render_thumbnail(manifest: dict):
 
     im = base.convert("RGBA")
     d = ImageDraw.Draw(im)
-    for x in range(0, 880, 8):
-        a = int(228 * (1.0 - x / 880.0))
+    for x in range(0, 900, 8):
+        a = int(232 * (1.0 - x / 900.0))
         d.rectangle([(x, 0), (x + 8, th)], fill=(6, 8, 12, a))
     for y in range(460, th, 8):
-        a = int(200 * ((y - 460) / 260.0))
+        a = int(205 * ((y - 460) / 260.0))
         d.rectangle([(0, y), (tw, y + 8)], fill=(6, 8, 12, a))
-    d.rectangle([(64, 150), (74, 520)], fill=(245, 158, 11, 240))
+    d.rectangle([(64, 150), (76, 535)], fill=(250, 204, 21, 250))
 
     base_png = BUILD_DIR / "thumb_base.png"
     im.convert("RGB").save(base_png)
@@ -470,7 +464,7 @@ def render_thumbnail(manifest: dict):
     th_meta = manifest.get("thumbnail", {}) or {}
     badge = esc_ass(th_meta.get("badge", "DARK MIND LAB"))
     line1 = esc_ass(th_meta.get("line1", manifest["chapters"][0].get("title", "จิตวิทยาด้านมืด")))
-    line2 = esc_ass(th_meta.get("line2", manifest["chapters"][0].get("title_hl", "ความจริงที่ไม่มีใครบอก")))
+    line2 = esc_ass(th_meta.get("line2", manifest["chapters"][0].get("title_hl", "รู้ทันก่อนสาย")))
     sub = esc_ass(th_meta.get("sub", "รหัสจิตวิทยา • DARK MIND LAB"))
 
     thumb_ass = Path("/tmp/dark_thumb.ass")
@@ -482,17 +476,17 @@ PlayResY: {th}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Badge,Kanit,28,&H30FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,1,0,4,0,0,0,1
-Style: L1,Kanit,88,&H00FFFFFF,&H00FFFFFF,&H0006080C,&H90000000,1,0,0,0,100,100,0.5,0,1,5,4,4,60,60,0,1
-Style: L2,Kanit,92,&H000B9EF5,&H000B9EF5,&H0006080C,&H90000000,1,0,0,0,100,100,0.5,0,1,5,4,4,60,60,0,1
-Style: Sub,Kanit,34,&H00CBD5E1,&H00CBD5E1,&H0006080C,&H80000000,0,0,0,0,100,100,0.8,0,1,2,1,4,60,60,0,1
+Style: Badge,Kanit,30,&H0015CCFA,&H0015CCFA,&H00000000,&H00000000,1,0,0,0,100,100,3.0,0,1,2,0,4,0,0,0,1
+Style: L1,Kanit,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,7,4,4,60,60,0,1
+Style: L2,Kanit,98,&H0015CCFA,&H0015CCFA,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,7,4,4,60,60,0,1
+Style: Sub,Kanit,36,&H00E2E8F0,&H00E2E8F0,&H00000000,&H80000000,1,0,0,0,100,100,0.6,0,1,3,1,4,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 10,0:00:00.00,0:00:05.00,Badge,,0,0,0,,{{\\an4\\pos(96,178)}}{badge}
-Dialogue: 10,0:00:00.00,0:00:05.00,L1,,0,0,0,,{{\\an4\\pos(96,295)}}{line1}
-Dialogue: 10,0:00:00.00,0:00:05.00,L2,,0,0,0,,{{\\an4\\pos(96,418)}}{line2}
-Dialogue: 10,0:00:00.00,0:00:05.00,Sub,,0,0,0,,{{\\an4\\pos(96,506)}}{sub}
+Dialogue: 10,0:00:00.00,0:00:05.00,Badge,,0,0,0,,{{\\an4\\pos(98,178)}}{badge}
+Dialogue: 10,0:00:00.00,0:00:05.00,L1,,0,0,0,,{{\\an4\\pos(98,295)}}{line1}
+Dialogue: 10,0:00:00.00,0:00:05.00,L2,,0,0,0,,{{\\an4\\pos(98,425)}}{line2}
+Dialogue: 10,0:00:00.00,0:00:05.00,Sub,,0,0,0,,{{\\an4\\pos(98,515)}}{sub}
 """,
         encoding="utf-8",
     )
@@ -501,55 +495,49 @@ Dialogue: 10,0:00:00.00,0:00:05.00,Sub,,0,0,0,,{{\\an4\\pos(96,506)}}{sub}
         [FFMPEG, "-y", "-i", str(base_png), "-vf", f"ass='{thumb_ass}':fontsdir='{fonts_esc}'", "-frames:v", "1", "-q:v", "2", str(OUT_THUMB)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    print(f"[OK] Rendered 1280x720 real-cinema thumbnail -> {OUT_THUMB}", flush=True)
+    print(f"[OK] Rendered 1280x720 high-CTR YouTube thumbnail -> {OUT_THUMB}", flush=True)
 
 
 def main():
     manifest = json.loads((BUILD_DIR / "manifest.json").read_text(encoding="utf-8"))
-    print(f"Rendering REAL-CINEMA + TOPIC MOTION FX DUAL-FORMAT episode {manifest['episode_id']} ({manifest['total_duration']:.1f}s @ {FPS}fps)...", flush=True)
+    print(f"Rendering OPENDURIAN PRO FULL-SCREEN DUAL-FORMAT episode {manifest['episode_id']} ({manifest['total_duration']:.1f}s @ {FPS}fps)...", flush=True)
 
-    master_raw_16x9 = build_master_16x9_montage(manifest)
     master_wav = mix_audio(manifest)
-    ass_16x9 = build_minimalist_ass_16x9(manifest)
-    ass_9x16 = build_minimalist_ass_9x16(manifest)
     fonts_esc = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
 
-    # 1) Full-screen 16:9 YouTube Cinema (borderless + animated topic cards + callout badges + kinetic keywords)
+    # 1) Full-Screen 16:9 YouTube (1920x1080) with beat-synced fast cuts + dual kinetic captions
+    master_16x9, beats_16 = build_synced_montage(manifest, 1920, 1080, "16x9")
+    ass_16x9 = build_opendurian_ass_16x9(manifest, beats_16)
     subprocess.run(
         [
-            FFMPEG, "-y", "-i", str(master_raw_16x9), "-i", str(master_wav),
+            FFMPEG, "-y", "-i", str(master_16x9), "-i", str(master_wav),
             "-vf", f"ass='{ass_16x9}':fontsdir='{fonts_esc}',format=yuv420p",
             "-map", "0:v", "-map", "1:a",
             "-c:v", "libx264", "-profile:v", "high", "-level", "4.2",
-            "-preset", "veryfast", "-crf", "19", "-r", str(FPS),
+            "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest",
             str(OUT_YT_16X9),
         ],
         check=True,
     )
-    print(f"[SUCCESS] YouTube 16:9 Cinema + FX ({OUT_YT_16X9.stat().st_size/1e6:.1f} MB) -> {OUT_YT_16X9}", flush=True)
+    print(f"[SUCCESS] YouTube 16:9 OpenDurian Pro ({OUT_YT_16X9.stat().st_size/1e6:.1f} MB) -> {OUT_YT_16X9}", flush=True)
 
-    # 2) 9:16 Facebook Minimalist Cinema + Animated Topic Reveals & Rotating Framing Mode
-    fm = manifest.get("reel_frame_mode") or {}
-    bw, bh, by = int(fm.get("box_w", 1080)), int(fm.get("box_h", 608)), int(fm.get("box_y", 656))
-    vf_fb = (
-        f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},"
-        f"pad=1080:1920:0:{by}:color=black,"
-        f"ass='{ass_9x16}':fontsdir='{fonts_esc}',format=yuv420p"
-    )
+    # 2) Full-Screen 9:16 Facebook Reels (1080x1920 edge-to-edge real HD footage, zero black bars!)
+    master_9x16, beats_9 = build_synced_montage(manifest, 1080, 1920, "9x16")
+    ass_9x16 = build_opendurian_ass_9x16(manifest, beats_9)
     subprocess.run(
         [
-            FFMPEG, "-y", "-i", str(master_raw_16x9), "-i", str(master_wav),
-            "-vf", vf_fb,
+            FFMPEG, "-y", "-i", str(master_9x16), "-i", str(master_wav),
+            "-vf", f"ass='{ass_9x16}':fontsdir='{fonts_esc}',format=yuv420p",
             "-map", "0:v", "-map", "1:a",
             "-c:v", "libx264", "-profile:v", "high", "-level", "4.2",
-            "-preset", "veryfast", "-crf", "19", "-r", str(FPS),
+            "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest",
             str(OUT_FB_9X16),
         ],
         check=True,
     )
-    print(f"[SUCCESS] Facebook 9:16 Cinema + FX ({OUT_FB_9X16.stat().st_size/1e6:.1f} MB) -> {OUT_FB_9X16}", flush=True)
+    print(f"[SUCCESS] Facebook 9:16 OpenDurian Pro ({OUT_FB_9X16.stat().st_size/1e6:.1f} MB) -> {OUT_FB_9X16}", flush=True)
 
     render_thumbnail(manifest)
 

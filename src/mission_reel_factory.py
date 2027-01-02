@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import difflib
 import json
@@ -28,13 +29,13 @@ FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffpro
 
 sys.path.insert(0, str(ROOT / "src"))
 from fetch_broll import (  # noqa: E402
+    CATEGORY_FALLBACKS,
     fetch_scene_aligned_clips,
     fetch_wikimedia_photo,
     grade_dark_noir,
 )
 from render_video_and_thumb import (  # noqa: E402
     CINEMA_GRADE,
-    hex_to_ass_c,
     make_fallback_photo_clip,
     normalize_video_slice,
 )
@@ -74,9 +75,7 @@ def call_gemini_text(prompt: str, system: str) -> str:
         for attempt in range(3):
             res = subprocess.run(
                 [GEMINI_CLI, "generate", prompt, "-m", model, "--system", system, "--stream=false", "-o", "json"],
-                capture_output=True,
-                text=True,
-                env=env,
+                capture_output=True, text=True, env=env,
             )
             if res.returncode == 0 and res.stdout.strip():
                 try:
@@ -131,16 +130,16 @@ def get_dur(p: Path) -> float:
 
 
 def pick_book(catalog: dict, reel_num: int) -> dict:
-    """Weighted rotation favoring real-data winning categories (body_language, dark_psychology, workplace, relationships) while still covering all 7 Shopee books."""
+    """Weighted rotation favoring real-data winning categories while rotating all 7 verified Shopee books."""
     by_cat = {catalog["default_book"]["category"]: catalog["default_book"]}
     for b in catalog.get("books", []):
         by_cat[b["category"]] = b
     order = [
         "body_language_lies",      # Proven #1 winner (1,037 views!)
         "workplace_power",         # Proven #2 winner (147 views!)
-        "relationship_attraction", # Proven rising winner (83 views in hours!)
+        "relationship_attraction", # Proven rising winner (83 views!)
         "dark_psychology",         # Core brand bestseller (9% commission!)
-        "body_language_lies",      # Double-weight #1 winner
+        "body_language_lies",
         "money_finance",
         "habits_dopamine",
         "negotiation_persuasion",
@@ -149,72 +148,69 @@ def pick_book(catalog: dict, reel_num: int) -> dict:
     return by_cat.get(cat, catalog["default_book"])
 
 
-def load_reel_variety(reel_num: int) -> tuple[dict, dict, dict, str]:
+def load_reel_variety(reel_num: int) -> tuple[dict, dict, str]:
     pb = json.loads(PLAYBOOK_PATH.read_text(encoding="utf-8")) if PLAYBOOK_PATH.exists() else {}
-    hooks = pb.get("hook_formulas") or [{"id": "pain_diagnosis", "name": "Diagnosis Hook", "instruction": "Open with a sharp relatable pain hook in 3 seconds."}]
-    moods = pb.get("color_moods") or [{"id": "midnight_amber", "accent": "#F59E0B", "ffmpeg_grade": CINEMA_GRADE}]
-    frames = pb.get("reel_frame_modes") or [{"id": "letterbox_16x9", "box_w": 1080, "box_h": 608, "box_y": 656, "brand_y": 594, "sub_y": 1328}]
-    ctas = pb.get("share_ctas") or ["กดเซฟไว้เตือนตัวเอง หรือส่งต่อให้คนที่คุณเป็นห่วงดูนะครับ"]
+    hooks = pb.get("hook_formulas") or [{"id": "body_language_secret", "name": "Hidden Cue Hook", "instruction": "Open immediately with a sharp human cue."}]
+    moods = pb.get("color_moods") or [{"id": "midnight_amber", "accent": "#FACC15", "ffmpeg_grade": CINEMA_GRADE}]
+    ctas = pb.get("share_ctas") or ["คุณเคยเจอคนแบบนี้ไหม? พิมพ์ 'เคย' หรือ 'ไม่เคย' ด้านล่างครับ"]
     return (
         hooks[(reel_num - 1) % len(hooks)],
         moods[(reel_num - 1) % len(moods)],
-        frames[(reel_num - 1) % len(frames)],
         ctas[(reel_num - 1) % len(ctas)],
     )
 
 
 def generate_mission_script(reel_id: str, book: dict, past_titles: list[str], hook_pick: dict, share_cta: str) -> dict:
     system = (
-        "You are a viral late-night introspective Thai Facebook Reels creator for 'รหัสจิตวิทยา - Dark Mind Lab'. "
-        "Write calm, deeply relatable, thought-provoking 45-55 second vertical Reels engineered for HIGH SHARES, SAVES, and "
-        "natural Shopee book conversion. NEVER open with 'สวัสดีครับ วันนี้เราจะมา...'. Return ONLY raw valid JSON, no markdown."
+        "You are a viral Thai psychology & self-development Facebook Reels creator modeled after 'OpenDurian How-To' (170K followers) "
+        "for 'รหัสจิตวิทยา - Dark Mind Lab'. Write fast-paced, deeply relatable 45-55 second vertical Reels where EVERY 4-second beat "
+        "pairs a crisp Thai phrase with a literal real-life video clip and a 1-3 word yellow popup keyword. "
+        "NEVER open with 'สวัสดีครับ วันนี้เราจะมา...'. Return ONLY raw valid JSON, no markdown."
     )
     for attempt in range(5):
-        prompt = f"""Write ONE 100% UNIQUE 45-55 second Facebook Reels script ({reel_id}) focused DIRECTLY on this book:
+        prompt = f"""Write ONE 100% UNIQUE 45-55 second OpenDurian-style Facebook Reel ({reel_id}) focused DIRECTLY on this book:
 - Book Title: {book['book_title']}
 - Category: {book['category']}
 
-MANDATORY DATA-DRIVEN VIRAL RULES FOR THIS REEL:
+MANDATORY DATA-DRIVEN VIRAL RULES:
 - **Opening 2-Second Hook ({hook_pick['name']}):** {hook_pick['instruction']}
-- **NO ENGLISH ACADEMIC JARGON** in title or first 3 seconds — lead with a sharp, everyday Thai adult symptom/human cue (audience is 88% aged 25-54)!
-- Include ONE deeply quotable 'mirror truth' sentence that makes viewers hit Save/Share!
-- **1-WORD COMMENT TRIGGER (CRITICAL):** End BOTH the spoken ending AND `facebook_caption` with this easy 1-word binary question to unlock comments & viral reach: "{share_cta}"
+- **NO ENGLISH ACADEMIC JARGON** in title or first 3 seconds — lead with an everyday Thai adult moment (audience is 88% aged 25-54)!
+- Include ONE quotable 'mirror truth' line that triggers Saves & Shares!
+- **1-WORD COMMENT TRIGGER (CRITICAL):** End BOTH the spoken ending AND `facebook_caption` with this easy 1-word binary prompt: "{share_cta}"
 
-STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title/angle below:
+STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title below:
 {json.dumps(past_titles, ensure_ascii=False)}
 
-Requirements for Viral Minimalist Cinema + Shopee Facebook Reels Mission compliance:
-1. Hook in the FIRST 5 SECONDS (calm, piercing adult question or counterintuitive truth from this exact book).
-2. Body (115-145 spoken Thai words total — reads in ~45-55 seconds):
-   - Calm, sincere Bangkok adult narrator ("คุณ" / "ครับ"), spell out numbers in Thai words, include 2 `<short pause>` tags, ZERO markdown symbols.
-   - End with a natural, non-salesy CTA pointing to the Shopee product tag below (e.g., "ใครอยากอ่านแนวคิดเต็มๆ จากเล่มนี้ ลองกดดูหนังสือที่ผมปักแท็กไว้ด้านล่างได้เลยครับ เปลี่ยนมุมมองชีวิตได้จริง").
-3. 10-14 short, natural single-line Thai subtitle phrases (`captions`) — each as `[phrase, keyword_to_highlight]` where `keyword_to_highlight` is an exact 1-3 word key phrase inside `phrase` (or empty string `""` for normal beats). Max 26 chars per phrase!
-4. `key_callout`: ONE punchy 3-6 word Thai key insight/rule (max 30 chars) that will slide in as an animated dark-glass callout badge mid-video!
-5. `facebook_caption`: 1-2 reflective Thai lines + 4 Thai hashtags (NO external URLs from Lazada/TikTok/other apps — strictly clean for Facebook Reels Mission!).
-6. `scene_queries`: ORDERED array of 4 concrete, filmable 2-3 word English stock-video queries strictly matching the 4 chronological quarters of THIS exact script:
-   - Index 0 (0-12s Hook): exact visual of the hook scenario you just wrote
-   - Index 1 (12-25s Real-life Problem): exact visual of the problem/situation described
-   - Index 2 (25-38s Psychological Insight): exact visual of the key insight/turning point
-   - Index 3 (38-52s Book Recommendation CTA): cinematic reading/book visual (e.g. "open book desk", "reading book coffee", "turning book pages") so viewers see a real book right as you recommend the Shopee book!
-   NEVER use unrelated random city/subway scenes unless the script actually talks about them!
+OPENDURIAN FAST-CUT BEAT-BY-BEAT STRUCTURE (CRITICAL!):
+- Break the entire 45-55s Reel into **10 to 12 short chronological beats** (~4 seconds each!).
+- Concatenate all `caption` lines cleanly into a natural, fluent 115-145 word Thai narration (`speech`, with numbers spelled out in Thai words and 2 `<short pause>` tags, ZERO markdown symbols).
+- For EACH beat object in `beats`:
+  1. `"caption"`: crisp single-line Thai phrase matching that exact 4s spoken beat (max 28 chars)
+  2. `"pop_word"`: 1-3 punchy Thai highlight words from `caption` (max 14 chars) to pop HUGE in yellow mid-screen! (Use `""` on 3-4 softer beats so punch words stand out!)
+  3. `"visual_query"`: **EXACTLY 2 simple concrete English words** that Pixabay actually has real film footage of, LITERALLY matching what THAT 4s beat says! (e.g. `"human eye"`, `"office meeting"`, `"cafe conversation"`, `"smartphone night"`, `"man thinking"`, `"couple talking"`, `"counting money"`, `"walking city"`, and on the final 1-2 beats about the book -> `"open book"` / `"reading book"`!).
 
 Return ONLY this JSON:
 {{
-  "title": "short catchy Thai Reel headline (max 42 chars)",
-  "key_callout": "punchy 3-6 word Thai key takeaway",
-  "scene_queries": ["shot 1 matching hook", "shot 2 matching problem", "shot 3 matching insight", "open book desk"],
-  "speech": "115-145 spoken Thai words with <short pause>",
-  "captions": [["short phrase 1", "key word"], ["short phrase 2", ""]],
-  "facebook_caption": "1-2 reflective Thai lines + 4 hashtags"
+  "title": "punchy 2-6 word Thai cover hook (max 34 chars, NO English jargon)",
+  "title_hl": "exact 2-3 word substring of title to highlight in yellow",
+  "speech": "115-145 spoken Thai words with <short pause> ending with book CTA + 1-word comment prompt",
+  "beats": [
+    {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_query": "human eye"}},
+    {{"caption": "short phrase 2", "pop_word": "", "visual_query": "cafe conversation"}},
+    {{"caption": "กดดูหนังสือที่แท็กด้านล่างครับ", "pop_word": "แท็กด้านล่าง", "visual_query": "open book"}}
+  ],
+  "facebook_caption": "2 sharp Thai lines + 1-word binary comment question + 4 hashtags (NO external Lazada/TikTok links!)"
 }}"""
         raw = call_gemini_text(prompt, system)
         data = extract_json(raw)
         title = str(data.get("title", "")).strip()
-        if not is_too_similar(title, past_titles):
+        if not is_too_similar(title, past_titles) and len(data.get("beats") or []) >= 6:
             data["speech"] = clean_speech(data["speech"])
+            if not data.get("title_hl") or data["title_hl"] not in title:
+                data["title_hl"] = title[-min(12, len(title)):]
             return data
-        print(f"[Dedup Retry {attempt+1}] Rejected similar Reel title: {title}", flush=True)
-    raise RuntimeError("Could not generate a unique Mission Reel script after 5 attempts.")
+        print(f"[Dedup/Validate Retry {attempt+1}] Retrying Reel script: {title}", flush=True)
+    raise RuntimeError("Could not generate a unique OpenDurian Mission Reel script after 5 attempts.")
 
 
 def synthesize_vo(speech: str, out_wav: Path):
@@ -228,7 +224,7 @@ def synthesize_vo(speech: str, out_wav: Path):
                 [
                     GEMINI_CLI, "tts", speech,
                     "-m", model, "-v", VOICE, "--language", "th-TH",
-                    "--style", "calm, deep, reflective late-night Thai adult storyteller, sincere and captivating, clear Bangkok Thai",
+                    "--style", "sharp, engaging, warm, persuasive Thai psychology storyteller with crisp pacing (OpenDurian How-To style), clear Bangkok Thai",
                     "--out", str(raw_wav),
                 ],
                 capture_output=True, text=True, env=env,
@@ -251,18 +247,18 @@ def synthesize_vo(speech: str, out_wav: Path):
         [
             FFMPEG, "-y", "-i", str(raw_wav),
             "-af",
-            "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-46dB,"
-            "areverse,silenceremove=start_periods=1:start_silence=0.06:start_threshold=-46dB,areverse,"
-            "highpass=f=68,equalizer=f=165:t=q:w=1.0:g=2.2,equalizer=f=3200:t=q:w=1.2:g=2.0,"
+            "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-46dB,"
+            "areverse,silenceremove=start_periods=1:start_silence=0.05:start_threshold=-46dB,areverse,"
+            "highpass=f=68,equalizer=f=165:t=q:w=1.0:g=2.2,equalizer=f=3200:t=q:w=1.2:g=2.2,"
             "acompressor=threshold=-18dB:ratio=2.4:attack=10:release=90,"
-            "loudnorm=I=-15:TP=-1.5:LRA=8,apad=pad_dur=0.6",
+            "loudnorm=I=-15:TP=-1.5:LRA=8,apad=pad_dur=0.5",
             "-ar", "48000", "-ac", "2", str(out_wav),
         ],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
 
-def render_minimalist_cinema_reel(
+def render_opendurian_mission_reel(
     script: dict,
     book: dict,
     vo_wav: Path,
@@ -271,158 +267,157 @@ def render_minimalist_cinema_reel(
     fallback_photo: Path | None,
     out_mp4: Path,
     mood_pick: dict,
-    frame_pick: dict,
 ):
     """
-    Viral minimalist cinema Reel with rotating film color mood, rotating framing geometry,
-    animated opening hook reveal, frosted mid-reel callout pill, kinetic highlighted keywords, and boom/ping SFX!
+    OpenDurian How-To Full-Screen 9:16 Viral Mission Reel:
+    - 100% Full-Bleed 1080x1920 real live-action HD footage (zero black bars!)
+    - 10-12 fast-cut 3.5-5s shots synchronized to the exact millisecond of each spoken beat!
+    - INSTANT Frame 0 (0:00:00.00) bold 76pt Yellow-White Cover Hook (zero black frame!)
+    - Dual-Layer Kinetic Captions: Huge 76pt Yellow mid-screen Punch Popup + 52pt bold white lower-third sentence
+    - Top-right sleek DARK MIND LAB pill + final 6.5s Shopee Book Tag CTA bar + Boom/Ping SFX!
     """
     vo_dur = get_dur(vo_wav)
-    total_dur = min(85.0, vo_dur + 0.8)
-
-    bw = int(frame_pick.get("box_w", 1080))
-    bh = int(frame_pick.get("box_h", 608))
-    by = int(frame_pick.get("box_y", 656))
-    brand_y = int(frame_pick.get("brand_y", by - 56))
-    sub_y = int(frame_pick.get("sub_y", by + bh + 78))
-    book_y = sub_y + 84
-    prog_y = by + bh - 3
-    rule_y = brand_y - 42
-    title_y = rule_y - 64
-    pill_top = by + 28
-    pill_bot = pill_top + 60
-    pill_mid = pill_top + 30
+    total_dur = min(85.0, vo_dur + 0.6)
+    dur_ms = int(round(total_dur * 1000))
     mood_grade = mood_pick.get("ffmpeg_grade") or CINEMA_GRADE
-    acc = hex_to_ass_c(mood_pick.get("accent", "#F59E0B"))
+    acc = "&H0015CCFA&"  # Vibrant Viral Yellow (#FACC15)
+
+    beats_raw = script.get("beats") or []
+    weights = [max(5, len(str(b.get("caption") or ""))) for b in beats_raw]
+    tot_w = max(1, sum(weights))
+
+    scheduled = []
+    cur, rem, n = 0.0, total_dur, len(beats_raw)
+    for i, b in enumerate(beats_raw):
+        dur = round(rem, 3) if i == n - 1 else round(total_dur * (weights[i] / tot_w), 3)
+        dur = max(1.2, dur)
+        rem = max(0.2, rem - dur)
+        vp = video_clips[i % len(video_clips)] if video_clips else None
+        off = 0.3 if i < len(video_clips) else 4.2
+        scheduled.append({
+            "idx": i,
+            "start": cur,
+            "end": cur + dur,
+            "duration": dur,
+            "caption": esc_ass(b.get("caption", "")),
+            "pop_word": esc_ass(b.get("pop_word", "")),
+            "video": vp,
+            "offset": off,
+        })
+        cur += dur
 
     seg_dir = BUILD_DIR / "reel_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
     seg_paths: list[Path] = []
-
-    if video_clips:
-        n = len(video_clips)
-        base_slice = total_dur / n
-        rem = total_dur
-        for i, vp in enumerate(video_clips):
-            sdur = rem if i == n - 1 else round(base_slice, 3)
-            rem = max(0.3, rem - sdur)
-            sp = seg_dir / f"seg_{i+1:02d}.mp4"
-            # CRITICAL: fade_in=False on ALL Mission Reel shots (especially i==0!) so Frame 0:00 is instant bright real cinema (fixes 63% 2s drop-off & black covers!)
-            normalize_video_slice(vp, sdur, sp, bw, bh, fade_in=False, grade=mood_grade)
-            seg_paths.append(sp)
-    else:
-        sp = seg_dir / "seg_fb.mp4"
-        make_fallback_photo_clip(fallback_photo, total_dur, sp, bw, bh)
+    tasks = []
+    for b in scheduled:
+        sp = seg_dir / f"seg_{b['idx']+1:02d}.mp4"
         seg_paths.append(sp)
+        tasks.append((b["video"], fallback_photo, b["duration"], sp, mood_grade, b["offset"]))
+
+    def _run_slice(item):
+        vp, fb, dur, sp, gr, off = item
+        if vp and vp.exists():
+            normalize_video_slice(vp, dur, sp, W, H, fade_in=False, grade=gr, start_offset=off)
+        else:
+            make_fallback_photo_clip(fb, dur, sp, W, H)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(_run_slice, tasks))
 
     concat_txt = BUILD_DIR / "reel_concat.txt"
     concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in seg_paths) + "\n", encoding="utf-8")
 
-    box_mp4 = BUILD_DIR / "reel_16x9_box.mp4"
+    raw_full_mp4 = BUILD_DIR / "reel_full_9x16.mp4"
     subprocess.run(
-        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(box_mp4)],
+        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(raw_full_mp4)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
-    book_short = esc_ass(book["book_title"])[:38]
-    dur_ms = int(round(total_dur * 1000))
-    title_clean = esc_ass(script.get("title", ""))[:44]
-    callout_clean = esc_ass(script.get("key_callout", ""))[:38]
+    book_short = esc_ass(book["book_title"])[:36]
+    title_clean = esc_ass(script.get("title", ""))[:36]
+    title_hl = esc_ass(script.get("title_hl", ""))
+    styled_title = title_clean.replace(title_hl, f"{{\\1c{acc}}}{title_hl}{{\\1c&HFFFFFF&}}", 1) if (title_hl and title_hl in title_clean) else f"{{\\1c{acc}}}{title_clean}"
 
     ass_lines = [
         f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n",
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: Brand,Kanit,24,&H35FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,3.5,0,1,0,0,5,60,60,0,1",
-        "Style: HookTitle,Kanit,62,&H00FFFFFF,&H00FFFFFF,&H70000000,&H00000000,1,0,0,0,100,100,0.4,0,1,2.5,1,5,50,50,0,1",
-        "Style: CalloutText,Kanit,32,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.5,0,1,0,0,5,40,40,0,1",
-        "Style: SubMinimal,Kanit,50,&H00FFFFFF,&H00FFFFFF,&H80000000,&H00000000,1,0,0,0,100,100,0.4,0,1,1.2,0,5,55,55,0,1",
-        f"Style: BookHint,Kanit,32,{acc},&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0.4,0,1,0,0,5,55,55,0,1",
-        f"Style: Vec,Kanit,20,{acc},{acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
+        "Style: Brand,Kanit,26,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,2.0,0,1,2,0,9,40,48,118,1",
+        "Style: CoverBadge,Kanit,34,&H0015CCFA,&H0015CCFA,&H00000000,&H80000000,1,0,0,0,100,100,2.0,0,1,4,2,5,55,55,0,1",
+        "Style: CoverTitle,Kanit,76,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,7,4,5,55,55,0,1",
+        "Style: PopWord,Kanit,76,&H0015CCFA,&H0015CCFA,&H00000000,&H90000000,1,0,0,0,100,100,0.5,0,1,7,4,5,60,60,0,1",
+        "Style: SubFull,Kanit,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,5.5,3,5,55,55,0,1",
+        "Style: BookHint,Kanit,34,&H0015CCFA,&H00FFFFFF,&H00000000,&H90000000,1,0,0,0,100,100,0.4,0,1,4,2,5,55,55,0,1",
+        "Style: Vec,Kanit,20,&H0015CCFA,&H0015CCFA,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n",
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,{{\\an5\\pos(540,{brand_y})}}DARK MIND LAB",
+        # Sleek top-right pill + brand
+        f"Dialogue: 10,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H48&\\bord0\\shad0\\p1}}m 745 106 l 1044 106 l 1044 156 l 745 156{{\\p0}}",
+        f"Dialogue: 12,0:00:00.00,{fmt_ass_time(total_dur)},Brand,,0,0,0,,DARK MIND LAB",
+        # Top yellow progress rail
         f"Dialogue: 15,0:00:00.00,{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
-        f"{{\\an7\\pos(0,0)\\1c{acc}\\alpha&H40&\\bord0\\shad0\\clip(0,{prog_y - 1},0,{prog_y + 4})\\t(0,{dur_ms},\\clip(0,{prog_y - 1},1080,{prog_y + 4}))\\p1}}m 0 {prog_y} l 1080 {prog_y} l 1080 {prog_y + 3} l 0 {prog_y + 3}{{\\p0}}",
+        f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\clip(0,0,0,10)\\t(0,{dur_ms},\\clip(0,0,1080,10))\\p1}}m 0 0 l 1080 0 l 1080 8 l 0 8{{\\p0}}",
     ]
 
-    # INSTANT Frame 0 (0:00:00.00) bold hook headline + accent bar (NO fade-in delay!) so Reels cover & 0-2s scroll-stop POP immediately!
+    # INSTANT Frame 0 (0:00:00.00) Viral OpenDurian Cover Headline (first 3.0s)
     if title_clean:
         ass_lines.append(
-            f"Dialogue: 16,0:00:00.00,0:00:03.80,Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(0,300)\\p1}}m 300 {rule_y} l 780 {rule_y} l 780 {rule_y + 4} l 300 {rule_y + 4}{{\\p0}}"
+            f"Dialogue: 13,0:00:00.00,0:00:03.00,Vec,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\1c&H000000&\\alpha&H55&\\bord0\\shad0\\fad(0,260)\\p1}}m 0 320 l 1080 320 l 1080 650 l 0 650{{\\p0}}"
         )
-        ass_lines.append(
-            f"Dialogue: 18,0:00:00.00,0:00:03.80,HookTitle,,0,0,0,,"
-            f"{{\\an5\\pos(540,{title_y})\\fad(0,320)}}{title_clean}"
-        )
+        ass_lines.append("Dialogue: 16,0:00:00.00,0:00:03.00,CoverBadge,,0,0,0,,{\\an5\\pos(540,378)\\fad(0,260)}รหัสจิตวิทยา  •  DARK MIND LAB")
+        ass_lines.append(f"Dialogue: 18,0:00:00.00,0:00:03.00,CoverTitle,,0,0,0,,{{\\an5\\pos(540,515)\\fad(0,260)}}{styled_title}")
 
-    if callout_clean and total_dur >= 16.0:
-        p0 = total_dur * 0.48
-        p1 = min(total_dur - 4.0, p0 + 3.8)
-        ass_lines.append(
-            f"Dialogue: 16,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c&H10141E&\\alpha&H38&\\bord0\\shad0\\clip(40,{pill_top - 4},40,{pill_bot + 4})\\t(0,300,\\clip(40,{pill_top - 4},960,{pill_bot + 4}))\\fad(150,300)\\p1}}m 40 {pill_top} l 740 {pill_top} l 740 {pill_bot} l 40 {pill_bot}{{\\p0}}"
-        )
-        ass_lines.append(
-            f"Dialogue: 17,{fmt_ass_time(p0)},{fmt_ass_time(p1)},Vec,,0,0,0,,"
-            f"{{\\an7\\pos(0,0)\\1c{acc}\\bord0\\shad0\\fad(150,300)\\p1}}m 40 {pill_top} l 48 {pill_top} l 48 {pill_bot} l 40 {pill_bot}{{\\p0}}"
-        )
-        ass_lines.append(
-            f"Dialogue: 18,{fmt_ass_time(p0 + 0.08)},{fmt_ass_time(p1)},CalloutText,,0,0,0,,"
-            f"{{\\an4\\move(54,{pill_mid},68,{pill_mid},0,260)\\fad(200,300)}}{callout_clean}"
-        )
-
+    # Shopee Book CTA bar during the final 6.5s (safely above Facebook bottom caption UI!)
     cta_start = max(1.0, total_dur - 6.5)
     ass_lines.append(
-        f"Dialogue: 14,{fmt_ass_time(cta_start)},{fmt_ass_time(total_dur)},BookHint,,0,0,0,,"
-        f"{{\\an5\\pos(540,{book_y})\\fad(350,250)}}หนังสือในคลิป: {book_short}  •  ดูที่แท็กสินค้าด้านล่าง"
+        f"Dialogue: 14,{fmt_ass_time(cta_start)},{fmt_ass_time(total_dur)},Vec,,0,0,0,,"
+        f"{{\\an7\\pos(0,0)\\1c&H0A0E18&\\alpha&H32&\\bord0\\shad0\\fad(250,200)\\p1}}m 54 1500 l 1026 1500 l 1026 1574 l 54 1574{{\\p0}}"
+    )
+    ass_lines.append(
+        f"Dialogue: 16,{fmt_ass_time(cta_start)},{fmt_ass_time(total_dur)},BookHint,,0,0,0,,"
+        f"{{\\an5\\pos(540,1537)\\fad(250,200)}}หนังสือในคลิป: {book_short}  •  ดูแท็กด้านล่าง"
     )
 
-    caps = script.get("captions", [])
-    parsed_caps = []
-    for c in caps:
-        if isinstance(c, list):
-            txt = esc_ass(c[0])
-            kw = esc_ass(c[1]) if len(c) > 1 else ""
-        else:
-            txt, kw = esc_ass(str(c)), ""
-        if txt:
-            parsed_caps.append((txt, kw))
-    weights = [max(4, len(t)) for t, _ in parsed_caps]
-    tot_w = max(1, sum(weights))
-    cur, usable = 0.14, max(2.0, vo_dur - 0.40)
-    for ci, (ctxt, kw) in enumerate(parsed_caps):
-        cs, ce = cur, min(total_dur - 0.08, cur + usable * (weights[ci] / tot_w))
-        cur = ce
-        styled = ctxt.replace(kw, f"{{\\b1\\1c{acc}}}{kw}{{\\b0\\1c&HFFFFFF&}}", 1) if (kw and kw in ctxt) else ctxt
+    # Dual-Layer Beat-Synced Captions!
+    for bi, b in enumerate(scheduled):
+        cs, ce = b["start"], max(b["start"] + 0.4, b["end"] - 0.04)
+        cap, pw = b["caption"], b["pop_word"]
+        if pw and bi > 0:
+            ass_lines.append(
+                f"Dialogue: 24,{fmt_ass_time(cs)},{fmt_ass_time(ce)},PopWord,,0,0,0,,"
+                f"{{\\an5\\pos(540,940)\\fscx88\\fscy88\\t(0,110,\\fscx104\\fscy104)\\t(110,190,\\fscx100\\fscy100)\\fad(60,60)}}{pw}"
+            )
+        styled_cap = cap.replace(pw, f"{{\\1c{acc}}}{pw}{{\\1c&HFFFFFF&}}", 1) if (pw and pw in cap) else cap
         ass_lines.append(
-            f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubMinimal,,0,0,0,,"
-            f"{{\\an5\\pos(540,{sub_y})\\fscx97\\fscy97\\t(0,130,\\fscx100\\fscy100)\\fad(85,70)}}{styled}"
+            f"Dialogue: 22,{fmt_ass_time(cs)},{fmt_ass_time(ce)},SubFull,,0,0,0,,"
+            f"{{\\an5\\pos(540,1410)\\fad(60,60)}}{styled_cap}"
         )
 
     ass_path = Path("/tmp/mission_reel.ass")
     ass_path.write_text("\n".join(ass_lines) + "\n", encoding="utf-8")
 
-    # Mix VO + ambient score + subtle boom on hook + soft ping on mid-reel key insight callout!
+    # Mix VO + ambient score + crisp boom on hook + soft ping at midpoint!
     mixed_wav = BUILD_DIR / "reel_audio.wav"
-    fade_out = max(1.0, total_dur - 1.5)
+    fade_out = max(1.0, total_dur - 1.4)
     boom_wav = AUDIO_DIR / "sfx_boom.wav"
     ping_wav = AUDIO_DIR / "sfx_ping.wav"
     mix_inputs = ["-stream_loop", "-1", "-i", str(bgm_wav), "-i", str(vo_wav)]
     mix_filters = [
-        f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.22,afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out:.3f}:d=1.5[bgm]",
-        "[1:a]adelay=100|100,volume=1.10[vo]",
+        f"[0:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=0.22,afade=t=in:st=0:d=0.5,afade=t=out:st={fade_out:.3f}:d=1.4[bgm]",
+        "[1:a]adelay=60|60,volume=1.12[vo]",
     ]
     mix_labels = ["[bgm]", "[vo]"]
     mi = 2
     if boom_wav.exists():
         mix_inputs += ["-i", str(boom_wav)]
-        mix_filters.append(f"[{mi}:a]volume=0.38[boom]")
+        mix_filters.append(f"[{mi}:a]volume=0.36[boom]")
         mix_labels.append("[boom]")
         mi += 1
-    if ping_wav.exists() and callout_clean and total_dur >= 16.0:
+    if ping_wav.exists() and total_dur >= 16.0:
         mix_inputs += ["-i", str(ping_wav)]
-        p_ms = int(round(total_dur * 0.48 * 1000))
-        mix_filters.append(f"[{mi}:a]adelay={p_ms}|{p_ms},volume=0.32[ping]")
+        p_ms = int(round(total_dur * 0.50 * 1000))
+        mix_filters.append(f"[{mi}:a]adelay={p_ms}|{p_ms},volume=0.30[ping]")
         mix_labels.append("[ping]")
         mi += 1
     mix_filters.append(f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.92[aout]")
@@ -432,20 +427,19 @@ def render_minimalist_cinema_reel(
     )
 
     fonts_esc = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
-    vf = f"pad=1080:1920:0:{by}:color=black,ass='{ass_path}':fontsdir='{fonts_esc}',format=yuv420p"
     subprocess.run(
         [
-            FFMPEG, "-y", "-i", str(box_mp4), "-i", str(mixed_wav),
-            "-vf", vf,
+            FFMPEG, "-y", "-i", str(raw_full_mp4), "-i", str(mixed_wav),
+            "-vf", f"ass='{ass_path}':fontsdir='{fonts_esc}',format=yuv420p",
             "-map", "0:v", "-map", "1:a",
             "-c:v", "libx264", "-profile:v", "high", "-level", "4.2",
-            "-preset", "veryfast", "-crf", "19", "-r", str(FPS),
+            "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest",
             str(out_mp4),
         ],
         check=True,
     )
-    print(f"[SUCCESS] Real-Cinema Mission Reel ({total_dur:.1f}s, {len(seg_paths)} shots, {out_mp4.stat().st_size/1e6:.1f} MB) -> {out_mp4}", flush=True)
+    print(f"[SUCCESS] OpenDurian Full-Screen Mission Reel ({total_dur:.1f}s, {len(seg_paths)} fast cuts, {out_mp4.stat().st_size/1e6:.1f} MB) -> {out_mp4}", flush=True)
 
 
 def gh_headers(token: str) -> dict:
@@ -462,7 +456,7 @@ def get_or_create_monthly_release(repo: str, token: str, month_tag: str) -> dict
         json={
             "tag_name": month_tag,
             "name": f"Mission Reels Drop ({month_tag})",
-            "body": "Auto-generated 45-55s minimalist cinematic Facebook Reels ready for 1-tap mobile download & Shopee product tagging.",
+            "body": "Auto-generated OpenDurian-style 45-55s Full-Screen 9:16 Facebook Reels ready for 1-tap mobile download & Shopee product tagging.",
             "draft": False,
             "prerelease": True,
         },
@@ -479,17 +473,12 @@ def prune_old_assets(repo: str, token: str, release: dict, keep_days: int = 7):
         try:
             dt = datetime.datetime.fromisoformat(created.replace("Z", "+00:00"))
             if dt < cutoff:
-                requests.delete(
-                    f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}",
-                    headers=gh_headers(token),
-                    timeout=15,
-                )
+                requests.delete(f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}", headers=gh_headers(token), timeout=15)
         except Exception:
             continue
 
 
 def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, caption: str, book: dict, mp4_url: str, silent: bool = False):
-    """Sends 100% free mobile push notification via ntfy.sh JSON API with real Bangkok time & quiet-hours safety."""
     body_lines = [
         f"🎬 {title}",
         "",
@@ -525,7 +514,7 @@ def main():
     slot = os.environ.get("REEL_SLOT", "08:00")
 
     if now_bkk.date() < START_DATE_BKK and not force_run:
-        print(f"[DORMANT] Today is {now_bkk.date()} (Asia/Bangkok). Mission Reel 2027 auto-starts on {START_DATE_BKK}. Skipping cleanly.", flush=True)
+        print(f"[DORMANT] Today is {now_bkk.date()} (Asia/Bangkok). Skipping cleanly.", flush=True)
         return
 
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
@@ -540,8 +529,8 @@ def main():
     book = pick_book(catalog, reel_num)
     past_titles = [item.get("title", "") for item in log]
 
-    hook_pick, mood_pick, frame_pick, share_cta = load_reel_variety(reel_num)
-    print(f"Generating Real-Cinema {reel_id} (slot={slot}, hook={hook_pick['id']}, mood={mood_pick['id']}, frame={frame_pick['id']}) for book: {book['book_title']}", flush=True)
+    hook_pick, mood_pick, share_cta = load_reel_variety(reel_num)
+    print(f"Generating OpenDurian Pro {reel_id} (slot={slot}, hook={hook_pick['id']}, mood={mood_pick['id']}) for book: {book['book_title']}", flush=True)
     script = generate_mission_script(reel_id, book, past_titles, hook_pick, share_cta)
 
     generate_dark_score_and_sfx(reel_num % 4)
@@ -549,21 +538,15 @@ def main():
     synthesize_vo(script["speech"], vo_wav)
 
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
-    pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
-    scene_qs = [str(q).strip() for q in (script.get("scene_queries") or script.get("broll_queries") or []) if str(q).strip()]
-    if len(scene_qs) < 3:
-        scene_qs = [book["category"].replace("_", " "), "person thinking window", "writing notebook desk"]
-    # Ensure final shot (Book CTA) visually matches reading/books if not already
-    if len(scene_qs) < 4:
-        scene_qs.append("reading book coffee")
-    scene_qs = scene_qs[:4]
+    beats = script.get("beats") or []
+    cat_pool = CATEGORY_FALLBACKS.get(book["category"], CATEGORY_FALLBACKS["psychology"])
+    scene_qs = []
+    beat_contexts = []
+    for bi, b in enumerate(beats):
+        q = str(b.get("visual_query") or "").strip() or cat_pool[bi % len(cat_pool)]
+        scene_qs.append(q)
+        beat_contexts.append(f"Reel: {script.get('title', '')} | Book: {book['book_title']} | Spoken beat: {b.get('caption', '')}")
 
-    speech_txt = str(script.get("speech") or script.get("title") or "")
-    q_len = max(1, len(speech_txt) // max(1, len(scene_qs)))
-    beat_contexts = [
-        f"Mission Reel: {script.get('title', '')} | Book: {book['book_title']} | Beat: {speech_txt[i*q_len:(i+1)*q_len]}"
-        for i in range(len(scene_qs))
-    ]
     video_clips = fetch_scene_aligned_clips(
         scene_queries=scene_qs,
         category=book["category"],
@@ -571,8 +554,8 @@ def main():
         prefix=reel_id.replace(".", ""),
         used_ids=set(),
         pixabay_key=pixabay_key,
-        pexels_key=pexels_key,
         beat_contexts=beat_contexts,
+        allow_portrait=True,  # Full-Screen 9:16 accepts crisp portrait & landscape HD clips!
     )
 
     fallback_photo = None
@@ -586,7 +569,7 @@ def main():
     date_str = now_bkk.strftime("%Y%m%d")
     safe_file_name = f"{date_str}_{reel_id.replace('.', '')}_{book['category']}.mp4"
     out_mp4 = BUILD_DIR / safe_file_name
-    render_minimalist_cinema_reel(
+    render_opendurian_mission_reel(
         script=script,
         book=book,
         vo_wav=vo_wav,
@@ -595,7 +578,6 @@ def main():
         fallback_photo=fallback_photo,
         out_mp4=out_mp4,
         mood_pick=mood_pick,
-        frame_pick=frame_pick,
     )
 
     ntfy_topic = os.environ.get("NTFY_TOPIC", "").strip()
@@ -603,7 +585,7 @@ def main():
         raise RuntimeError("Missing NTFY_TOPIC secret.")
 
     if dry_run:
-        print(f"[DRY RUN OK] Real-Cinema Mission Reel {reel_id} verified ({out_mp4.stat().st_size/1e6:.1f} MB, {len(video_clips)} HD clips); ntfy ready", flush=True)
+        print(f"[DRY RUN OK] OpenDurian Pro Mission Reel {reel_id} verified ({out_mp4.stat().st_size/1e6:.1f} MB, {len(video_clips)} fast cuts)", flush=True)
         return
 
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -632,7 +614,7 @@ def main():
         "category": book["category"],
         "slot": slot,
         "mp4_url": mp4_url,
-        "created_at": now_bkk.isoformat(timespec="seconds"),
+        "created_at": now_send_bkk.isoformat(timespec="seconds"),
     })
     LOG_PATH.write_text(json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
