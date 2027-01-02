@@ -174,5 +174,17 @@
     "published_at": "2027-01-02T12:05:42+07:00",
     "slot": "12:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=XqX8CnyJZj4"
+  },
+  {
+    "episode_id": "EP.16",
+    "title": "จิตวิทยาของฟรี ทำไมคำว่า ฟรี ถึงทำให้คนยอมเสียเงินมากกว่าเดิม",
+    "duration_sec": 248.159,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2027-01-02T18:04:20+07:00",
+    "slot": "18:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=0rZGz4dMyho"
   }
 ]
