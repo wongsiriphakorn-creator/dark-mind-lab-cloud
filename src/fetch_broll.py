@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -18,6 +19,60 @@ from ai_visuals import generate_cf_image, has_cloudflare_ai  # noqa: E402
 BUILD_DIR = ROOT / "build"
 BROLL_DIR = BUILD_DIR / "broll"
 BROLL_DIR.mkdir(parents=True, exist_ok=True)
+BROLL_HISTORY_PATH = ROOT / "broll_history.json"
+BROLL_COOLDOWN_DAYS = 10
+BKK_TZ = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def load_recent_broll_ids(cooldown_days: int = BROLL_COOLDOWN_DAYS) -> set[str]:
+    """Returns video IDs used within the last `cooldown_days` (default 10 days) so no clip repeats."""
+    if not BROLL_HISTORY_PATH.exists():
+        return set()
+    try:
+        raw = json.loads(BROLL_HISTORY_PATH.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return set()
+    except Exception:
+        return set()
+    cutoff = datetime.datetime.now(BKK_TZ) - datetime.timedelta(days=cooldown_days)
+    active: set[str] = set()
+    for vid_id, ts_str in raw.items():
+        try:
+            ts = datetime.datetime.fromisoformat(str(ts_str))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=BKK_TZ)
+            if ts >= cutoff:
+                active.add(str(vid_id))
+        except Exception:
+            continue
+    return active
+
+
+def record_used_broll_ids(new_ids: set[str], cooldown_days: int = BROLL_COOLDOWN_DAYS) -> None:
+    """Persists newly used B-roll video IDs with current timestamp and prunes entries older than `cooldown_days`."""
+    now = datetime.datetime.now(BKK_TZ)
+    cutoff = now - datetime.timedelta(days=cooldown_days)
+    history: dict[str, str] = {}
+    if BROLL_HISTORY_PATH.exists():
+        try:
+            raw = json.loads(BROLL_HISTORY_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                for vid_id, ts_str in raw.items():
+                    try:
+                        ts = datetime.datetime.fromisoformat(str(ts_str))
+                        if ts.tzinfo is None:
+                            ts = ts.replace(tzinfo=BKK_TZ)
+                        if ts >= cutoff:
+                            history[str(vid_id)] = ts.isoformat(timespec="seconds")
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+    now_iso = now.isoformat(timespec="seconds")
+    for vid_id in sorted(new_ids):
+        if vid_id:
+            history[str(vid_id)] = now_iso
+    BROLL_HISTORY_PATH.write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 GEMINI_CLI = shutil.which("gemini-api") or str(Path.home() / ".local" / "bin" / "gemini-api")
 FFMPEG = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg")
@@ -141,7 +196,7 @@ def is_clean_relevant_hit(hit: dict, query: str) -> tuple[bool, int]:
     return True, score
 
 
-def search_pixabay_videos(query: str, api_key: str, per_page: int = 20) -> list[dict]:
+def search_pixabay_videos(query: str, api_key: str, per_page: int = 30, page: int = 1) -> list[dict]:
     if not api_key:
         return []
     try:
@@ -153,6 +208,7 @@ def search_pixabay_videos(query: str, api_key: str, per_page: int = 20) -> list[
                 "q": query[:95],
                 "video_type": "film",
                 "per_page": per_page,
+                "page": page,
                 "safesearch": "true",
                 "order": "popular",
             },
@@ -247,45 +303,50 @@ def _pick_verified_clip(
         variants.append(" ".join(words[-2:]))
 
     for qv in variants:
-        if qv not in cache:
-            cache[qv] = search_pixabay_videos(qv, pixabay_key, per_page=20)
-            time.sleep(0.18)
+        for page_num in (1, 2, 3):
+            cache_key = f"{qv}::p{page_num}"
+            if cache_key not in cache:
+                cache[cache_key] = search_pixabay_videos(qv, pixabay_key, per_page=30, page=page_num)
+                time.sleep(0.18)
+            hits = cache[cache_key]
+            if not hits:
+                break
 
-        scored: list[tuple[int, dict, str]] = []
-        for hit in cache[qv]:
-            vid_id = f"pxb_{hit.get('id')}"
-            if vid_id in used_ids:
-                continue
-            dur = int(hit.get("duration") or 0)
-            if dur < 3 or dur > 45:
-                continue
-            ok, sc = is_clean_relevant_hit(hit, qv)
-            if not ok or sc < 3:
-                continue
-            picked = pick_best_pixabay_video_url(hit, allow_portrait=allow_portrait)
-            if picked:
-                scored.append((sc, hit, picked[0]))
+            scored: list[tuple[int, dict, str]] = []
+            for hit in hits:
+                vid_id = f"pxb_{hit.get('id')}"
+                if vid_id in used_ids:
+                    continue
+                dur = int(hit.get("duration") or 0)
+                if dur < 3 or dur > 45:
+                    continue
+                ok, sc = is_clean_relevant_hit(hit, qv)
+                if not ok or sc < 3:
+                    continue
+                picked = pick_best_pixabay_video_url(hit, allow_portrait=allow_portrait)
+                if picked:
+                    scored.append((sc, hit, picked[0]))
 
-        if not scored:
-            continue
-        scored.sort(key=lambda x: x[0], reverse=True)
-
-        ordered_candidates = [item[1] for item in scored[:10]]
-        if use_ai_judge and beat_context and len(ordered_candidates) >= 1:
-            ai_res = ai_rank_clip_for_beat(beat_context, qv, ordered_candidates)
-            if ai_res is None:
-                print(f"  [AI REJECTED OFF-TOPIC] '{qv}' ({len(ordered_candidates)} clips failed check)", flush=True)
+            if not scored:
                 continue
-            if isinstance(ai_res, int):
-                scored.sort(key=lambda x: (1 if x[1].get("id") == ai_res else 0, x[0]), reverse=True)
+            scored.sort(key=lambda x: x[0], reverse=True)
 
-        for sc, hit, dl_url in scored[:3]:
-            vid_id = f"pxb_{hit.get('id')}"
-            if download_video_clip(dl_url, out_path):
-                used_ids.add(vid_id)
-                tags_preview = str(hit.get("tags", ""))[:65]
-                print(f"  [VERIFIED BEAT] {out_path.name} <- '{qv}' (score={sc}) tags=[{tags_preview}]", flush=True)
-                return True
+            ordered_candidates = [item[1] for item in scored[:10]]
+            if use_ai_judge and beat_context and len(ordered_candidates) >= 1:
+                ai_res = ai_rank_clip_for_beat(beat_context, qv, ordered_candidates)
+                if ai_res is None:
+                    print(f"  [AI REJECTED OFF-TOPIC] '{qv}' p{page_num} ({len(ordered_candidates)} clips failed check)", flush=True)
+                    break
+                if isinstance(ai_res, int):
+                    scored.sort(key=lambda x: (1 if x[1].get("id") == ai_res else 0, x[0]), reverse=True)
+
+            for sc, hit, dl_url in scored[:3]:
+                vid_id = f"pxb_{hit.get('id')}"
+                if download_video_clip(dl_url, out_path):
+                    used_ids.add(vid_id)
+                    tags_preview = str(hit.get("tags", ""))[:65]
+                    print(f"  [VERIFIED BEAT] {out_path.name} <- '{qv}' p{page_num} (score={sc}) tags=[{tags_preview}]", flush=True)
+                    return True
 
     return False
 
@@ -404,8 +465,10 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     topic_cat = str(manifest.get("topic_category") or "psychology").strip().lower()
-    used_video_ids: set[str] = set()
+    cooldown_ids = load_recent_broll_ids(BROLL_COOLDOWN_DAYS)
+    used_video_ids: set[str] = set(cooldown_ids)
     used_photo_urls: set[str] = set()
+    print(f"[10-Day B-Roll Cooldown] Blocking {len(cooldown_ids)} background videos used in the last {BROLL_COOLDOWN_DAYS} days.", flush=True)
 
     total_videos = 0
     total_ai_imgs = 0
@@ -499,6 +562,9 @@ def main():
             else:
                 ch["broll_image"] = None
 
+    newly_used_ids = used_video_ids - cooldown_ids
+    record_used_broll_ids(newly_used_ids, BROLL_COOLDOWN_DAYS)
+    print(f"[10-Day B-Roll Cooldown] Recorded {len(newly_used_ids)} new video IDs -> {BROLL_HISTORY_PATH.name}", flush=True)
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[OK] Triple-Hybrid B-roll fetched: {total_videos} verified clips + {total_ai_imgs} AI scenes across {len(manifest['chapters'])} chapters (category={topic_cat})", flush=True)
 

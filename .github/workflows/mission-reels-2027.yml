@@ -79,7 +79,7 @@ jobs:
         run: |
           git config user.name "Dark Mind Lab Bot"
           git config user.email "bot@darkmindlab.local"
-          git add mission_reels_log.json
+          git add mission_reels_log.json broll_history.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: log Mission Reel generated [skip ci]"
             git pull --rebase origin main

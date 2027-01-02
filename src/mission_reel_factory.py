@@ -30,10 +30,13 @@ FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffpro
 sys.path.insert(0, str(ROOT / "src"))
 from ai_visuals import animate_ai_image_clip, generate_cf_image, has_cloudflare_ai  # noqa: E402
 from fetch_broll import (  # noqa: E402
+    BROLL_COOLDOWN_DAYS,
     CATEGORY_FALLBACKS,
     fetch_scene_aligned_clips,
     fetch_wikimedia_photo,
     grade_dark_noir,
+    load_recent_broll_ids,
+    record_used_broll_ids,
 )
 from render_video_and_thumb import (  # noqa: E402
     CINEMA_GRADE,
@@ -647,16 +650,24 @@ def main():
         scene_qs.append(q)
         beat_contexts.append(f"Reel: {script.get('title', '')} | Book: {book['book_title']} | Spoken beat: {b.get('caption', '')}")
 
+    cooldown_ids = load_recent_broll_ids(BROLL_COOLDOWN_DAYS)
+    reel_used_ids: set[str] = set(cooldown_ids)
+    print(f"[10-Day B-Roll Cooldown] Blocking {len(cooldown_ids)} background videos used in the last {BROLL_COOLDOWN_DAYS} days.", flush=True)
+
     video_clips = fetch_scene_aligned_clips(
         scene_queries=scene_qs,
         category=book["category"],
         out_dir=CLIPS_DIR,
         prefix=reel_id.replace(".", ""),
-        used_ids=set(),
+        used_ids=reel_used_ids,
         pixabay_key=pixabay_key,
         beat_contexts=beat_contexts,
         allow_portrait=True,  # Full-Screen 9:16 accepts crisp portrait & landscape HD clips!
     )
+    if not dry_run:
+        newly_used_ids = reel_used_ids - cooldown_ids
+        record_used_broll_ids(newly_used_ids, BROLL_COOLDOWN_DAYS)
+        print(f"[10-Day B-Roll Cooldown] Recorded {len(newly_used_ids)} new video IDs -> broll_history.json", flush=True)
 
     # Triple-Hybrid AI Visuals (1x ai_photo + 2x ai_cartoon in native 768x1344 = 3 free Cloudflare imgs/Reel!)
     if has_cloudflare_ai():
