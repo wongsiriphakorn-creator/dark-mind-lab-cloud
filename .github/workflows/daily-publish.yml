@@ -87,6 +87,9 @@ jobs:
         run: python3 src/fetch_broll.py
 
       - name: Render Dual 16:9 YouTube + 9:16 Facebook Videos & Thumbnail
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_NO_KEYRING: "true"
         run: python3 src/render_video_and_thumb.py
 
       - name: Publish 16:9 Direct to YouTube API (0 Tasks) & 9:16 to Facebook Page (1 Task)

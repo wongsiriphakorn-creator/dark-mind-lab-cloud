@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageOps
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from ai_visuals import animate_ai_image_clip  # noqa: E402
+from audio_sync import compute_aligned_beat_timings  # noqa: E402
 BUILD_DIR = ROOT / "build"
 AUDIO_DIR = BUILD_DIR / "audio"
 FONTS_DIR = ROOT / "fonts"
@@ -80,18 +81,16 @@ def compute_beat_schedule(ch: dict) -> list[dict]:
             for c in caps
         ]
 
-    weights = [max(6, len(str(b.get("caption") or ""))) for b in beats_raw]
-    tot_w = max(1, sum(weights))
     vids = [Path(v) for v in (ch.get("broll_videos") or []) if v and Path(v).exists()]
+    ch_audio = Path(ch["audio_file"]) if ch.get("audio_file") and Path(ch["audio_file"]).exists() else None
+    timings, used_sync = compute_aligned_beat_timings(ch_audio, beats_raw, ch_dur, min_beat_dur=1.0)
+    if used_sync:
+        print(f"  [AudioSync OK] {ch.get('id', 'ch')} aligned {len(timings)} beats to real voiceover SRT", flush=True)
 
     scheduled = []
-    cur = t0
-    rem = ch_dur
-    n = len(beats_raw)
     for i, b in enumerate(beats_raw):
-        dur = round(rem, 3) if i == n - 1 else round(ch_dur * (weights[i] / tot_w), 3)
-        dur = max(1.2, dur)
-        rem = max(0.2, rem - dur)
+        rel_s, rel_e = timings[i]
+        dur = round(max(0.5, rel_e - rel_s), 3)
         vp = vids[i % len(vids)] if vids else None
         # If cycling back to an earlier video, offset start so it shows a fresh part of the clip
         clip_offset = 0.3 if i < len(vids) else 4.5
@@ -101,8 +100,8 @@ def compute_beat_schedule(ch: dict) -> list[dict]:
         ai_sq = Path(b["ai_image"]) if b.get("ai_image") and Path(b["ai_image"]).exists() else None
         scheduled.append({
             "idx": i,
-            "start": cur,
-            "end": cur + dur,
+            "start": round(t0 + rel_s, 3),
+            "end": round(t0 + rel_e, 3),
             "duration": dur,
             "caption": esc_ass(b.get("caption", "")),
             "pop_word": esc_ass(b.get("pop_word", "")),
@@ -112,7 +111,6 @@ def compute_beat_schedule(ch: dict) -> list[dict]:
             "video": vp,
             "offset": clip_offset,
         })
-        cur += dur
     return scheduled
 
 

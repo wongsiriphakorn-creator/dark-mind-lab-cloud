@@ -29,6 +29,7 @@ FFPROBE = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffpro
 
 sys.path.insert(0, str(ROOT / "src"))
 from ai_visuals import animate_ai_image_clip, generate_cf_image, has_cloudflare_ai  # noqa: E402
+from audio_sync import compute_aligned_beat_timings  # noqa: E402
 from fetch_broll import (  # noqa: E402
     BROLL_COOLDOWN_DAYS,
     CATEGORY_FALLBACKS,
@@ -342,22 +343,20 @@ def render_opendurian_mission_reel(
     acc = "&H0015CCFA&"  # Vibrant Viral Yellow (#FACC15)
 
     beats_raw = script.get("beats") or []
-    weights = [max(5, len(str(b.get("caption") or ""))) for b in beats_raw]
-    tot_w = max(1, sum(weights))
+    timings, used_sync = compute_aligned_beat_timings(vo_wav, beats_raw, total_dur, min_beat_dur=1.0)
+    print(f"[AudioSync] Mission Reel {'REAL SRT ALIGNED' if used_sync else 'char-weight fallback'} ({len(timings)} beats)", flush=True)
 
     scheduled = []
-    cur, rem, n = 0.0, total_dur, len(beats_raw)
     for i, b in enumerate(beats_raw):
-        dur = round(rem, 3) if i == n - 1 else round(total_dur * (weights[i] / tot_w), 3)
-        dur = max(1.2, dur)
-        rem = max(0.2, rem - dur)
+        s_t, e_t = timings[i]
+        dur = round(max(0.5, e_t - s_t), 3)
         vp = video_clips[i % len(video_clips)] if video_clips else None
         off = 0.3 if i < len(video_clips) else 4.2
         ai_p = Path(b["ai_image"]) if b.get("ai_image") and Path(b["ai_image"]).exists() else None
         scheduled.append({
             "idx": i,
-            "start": cur,
-            "end": cur + dur,
+            "start": s_t,
+            "end": e_t,
             "duration": dur,
             "caption": esc_ass(b.get("caption", "")),
             "pop_word": esc_ass(b.get("pop_word", "")),
@@ -366,7 +365,6 @@ def render_opendurian_mission_reel(
             "video": vp,
             "offset": off,
         })
-        cur += dur
 
     seg_dir = BUILD_DIR / "reel_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
