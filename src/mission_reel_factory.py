@@ -583,14 +583,16 @@ def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, c
         )
         r_link.raise_for_status()
 
-    # Silent 1-tap copy card for PURE Facebook Caption (long-press card in ntfy -> copies ONLY the caption!)
-    if caption.strip():
+    # Silent 1-tap copy card for PURE Facebook Caption WITH Hook Headline on Line 1!
+    cap_clean = caption.strip()
+    if cap_clean:
+        full_post_caption = cap_clean if cap_clean.startswith(title) or f"🎬 {title}" in cap_clean else f"🎬 {title}\n\n{cap_clean}"
         r_cap = requests.post(
             "https://ntfy.sh",
             json={
                 "topic": topic,
                 "title": f"📋 กดค้างเพื่อ Copy แคปชัน ({reel_id})",
-                "message": caption.strip(),
+                "message": full_post_caption,
                 "priority": 2,
                 "tags": ["memo"],
             },
