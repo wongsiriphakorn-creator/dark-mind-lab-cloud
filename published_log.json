@@ -162,5 +162,17 @@
     "published_at": "2027-01-02T01:44:00+07:00",
     "slot": "18:00-BKK",
     "youtube_url": "https://www.youtube.com/watch?v=Fp3gPgonLRU"
+  },
+  {
+    "episode_id": "EP.15",
+    "title": "EP.15: 5 นิสัยเงียบๆ ของคนที่มีอำนาจทางจิตวิทยาสูง ไม่ต้องเสียงดังก็คุมคนทั้งห้องได้",
+    "duration_sec": 298.897,
+    "formats": [
+      "youtube_16x9",
+      "facebook_9x16"
+    ],
+    "published_at": "2027-01-02T12:05:42+07:00",
+    "slot": "12:00-BKK",
+    "youtube_url": "https://www.youtube.com/watch?v=XqX8CnyJZj4"
   }
 ]
