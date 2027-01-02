@@ -541,20 +541,20 @@ def prune_old_assets(repo: str, token: str, release: dict, keep_days: int = 7):
 
 
 def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, caption: str, book: dict, mp4_url: str, silent: bool = False, has_ai_photo: bool = False):
+    shopee_url = str(book.get("shopee_url") or "").strip()
     body_lines = [
         f"🎬 {title}",
         "",
-        f"🏷️ ติดแท็ก Shopee (1 ชิ้น): {book['book_title']}",
+        f"🏷️ หนังสือ (Extra Comm): {book['book_title']}",
+        *(["🔗 ลิงก์ติดแท็ก Shopee (ก๊อปปี้ไปวางได้เลย):", shopee_url] if shopee_url else []),
         *(["🤖 เปิดสวิตช์ 'AI Info / ข้อมูล AI' ตอนโพสต์ด้วยนะครับ (กัน Meta ลดการมองเห็น)"] if has_ai_photo else []),
         "",
-        "📋 แคปชันพร้อม Copy:",
-        caption,
-        "",
-        "⚡ 20 วิบนมือถือ: แตะ 'โหลดคลิป MP4' ด้านล่าง → โพสต์เป็น Facebook Reel (สาธารณะ) → วางแคปชัน + ติดแท็กหนังสือ 1 ชิ้น",
+        "⚡ 10 วิบนมือถือ:",
+        "1) แตะ '📥 โหลดคลิป MP4' ด้านล่าง",
+        "2) กดค้างที่การ์ดลิงก์ Shopee ถัดไปเพื่อ Copy ลิงก์ไปวางปักตะกร้าได้เลย",
+        "3) กดค้างที่การ์ดแคปชันเพื่อ Copy วางโพสต์!",
     ]
     actions = [{"action": "view", "label": "📥 โหลดคลิป MP4", "url": mp4_url}]
-    if book.get("shopee_url"):
-        actions.append({"action": "view", "label": "🛒 ดูหนังสือ Shopee", "url": book["shopee_url"]})
 
     payload = {
         "topic": topic,
@@ -567,7 +567,38 @@ def send_ntfy_push(topic: str, reel_id: str, actual_bkk_time: str, title: str, c
     }
     resp = requests.post("https://ntfy.sh", json=payload, timeout=25)
     resp.raise_for_status()
-    print(f"[OK] Sent free ntfy mobile push ({resp.status_code}, silent={silent}, time={actual_bkk_time}) -> topic={topic[:8]}***", flush=True)
+
+    # Silent 1-tap copy card for PURE Shopee Affiliate URL (long-press card in ntfy -> copies ONLY the link!)
+    if shopee_url:
+        r_link = requests.post(
+            "https://ntfy.sh",
+            json={
+                "topic": topic,
+                "title": f"🔗 กดค้างเพื่อ Copy ลิงก์ Shopee ({reel_id})",
+                "message": shopee_url,
+                "priority": 2,
+                "tags": ["link"],
+            },
+            timeout=20,
+        )
+        r_link.raise_for_status()
+
+    # Silent 1-tap copy card for PURE Facebook Caption (long-press card in ntfy -> copies ONLY the caption!)
+    if caption.strip():
+        r_cap = requests.post(
+            "https://ntfy.sh",
+            json={
+                "topic": topic,
+                "title": f"📋 กดค้างเพื่อ Copy แคปชัน ({reel_id})",
+                "message": caption.strip(),
+                "priority": 2,
+                "tags": ["memo"],
+            },
+            timeout=20,
+        )
+        r_cap.raise_for_status()
+
+    print(f"[OK] Sent free ntfy mobile push + 1-tap copy cards ({resp.status_code}, silent={silent}, time={actual_bkk_time}) -> topic={topic[:8]}***", flush=True)
 
 
 def main():
