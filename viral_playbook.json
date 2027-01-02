@@ -29,9 +29,9 @@
   "global_rules": [
     "NEVER open with 'สวัสดีครับ วันนี้เราจะมา...' — launch straight into the Hook on Frame 0 (0.0s).",
     "NEVER put English academic psychology terms (e.g. Halo Effect, Zeigarnik Effect) in the Thai headline or first 3 seconds — lead with a raw relatable everyday Thai adult moment (age 25-54).",
-    "Include at least ONE deeply quotable 'mirror truth' sentence that triggers viewers to Save or Share to a friend.",
-    "Always end with a 1-WORD binary comment prompt (e.g., 'พิมพ์ เคย หรือ ไม่เคย') so viewers effortlessly comment and unlock viral distribution.",
-    "End sharply right after the punchline + CTA (no rambling outro) to maximize completion rate & replays."
+    "Include at least ONE deeply quotable 'mirror truth' sentence that makes viewers respect the channel and naturally want to Follow, Save, or Share.",
+    "NEVER sound forced or salesy in spoken audio — STRICTLY FORBID robotic commands like 'พิมพ์ 1', 'พิมพ์ เคย หรือ ไม่เคย', 'กดไลก์กดแชร์กดติดตาม' in the voiceover! End naturally with a Netflix-grade Mic-Drop truth, a warm friend-to-friend curiosity question, or a gentle two-sided reflection.",
+    "Mention the featured book/product casually like a smart friend sharing a resource, then cut cleanly right after the closing line."
   ],
   "hook_formulas": [
     {
@@ -88,11 +88,10 @@
     }
   ],
   "share_ctas": [
-    "คุณเคยเจอคนแบบนี้ในชีวิตจริงไหม? พิมพ์ 'เคย' หรือ 'ไม่เคย' ด้านล่างครับ",
-    "ตรงกับชีวิตคุณกี่ข้อ? พิมพ์เลข 1, 2 หรือ 3 ไว้คุยกันครับ",
-    "ถ้าคุณเป็นคนเกรงใจคนอื่นเก่ง พิมพ์ 'จริง' หรือส่งคลิปนี้ให้เพื่อนที่เป็นเหมือนกันดูด่วนครับ",
-    "เจอแบบนี้คุณเลือก 'เงียบแล้วเดินออก' หรือ 'พูดตรงๆ'? พิมพ์บอกสั้นๆ คำเดียวครับ",
-    "กดเซฟไว้เตือนสติตัวเอง และพิมพ์ '1' ถ้าคุณจะไม่ยอมให้ใครเอาเปรียบอีกแล้วครับ"
+    "Mic-Drop Ending: ปิดด้วยประโยคคมสั้นๆ ที่แทงใจที่สุดของเรื่องนี้ 1 ประโยค แล้วจบแบบเรียบเท่ (ห้ามสั่งให้คนดูพิมพ์หรือกดแชร์ในเสียงพูดเด็ดขาด!)",
+    "Conversational Curiosity: ทิ้งคำถามปลายเปิดนุ่มๆ เหมือนเพื่อนคุยกัน เช่น 'แล้วคนรอบตัวคุณตอนนี้... มีใครที่ยิ้มให้คุณบ่อยๆ แต่คุณเริ่มรู้สึกแปลกๆ บ้างไหมครับ?' (ห้ามสั่งให้พิมพ์คำตอบ)",
+    "Gentle Two-Side Reflection: โยนมุมมอง 2 ฝั่งแบบคนโตคุยกัน เช่น 'บางคนเลือกเงียบแล้วเดินออกมา บางคนเลือกพูดตรงๆ ให้จบตรงนั้น... ถ้าเป็นคุณ คุณคิดว่าแบบไหนสบายใจกว่ากันครับ?'",
+    "Quiet Mirror Truth: ปิดด้วยประโยคสะท้อนใจเงียบๆ ที่ทำให้คนอยากกดติดตามช่องไว้ดูตอนต่อไปเอง โดยไม่ต้องขอร้องให้กดติดตาม"
   ],
   "color_moods": [
     {

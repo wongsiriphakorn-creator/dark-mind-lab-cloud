@@ -190,7 +190,11 @@ MANDATORY DATA-DRIVEN VIRAL RULES:
 - **Opening 2-Second Hook ({hook_pick['name']}):** {hook_pick['instruction']}
 - **NO ENGLISH ACADEMIC JARGON** in title or first 3 seconds — lead with an everyday Thai adult moment (audience is 88% aged 25-54)!
 - Include ONE quotable 'mirror truth' line that triggers Saves & Shares!
-- **1-WORD COMMENT TRIGGER (CRITICAL):** End BOTH the spoken ending AND `facebook_caption` with this easy 1-word binary prompt: "{share_cta}"
+- **NATURAL HIGH-CLASS CLOSING (ZERO FORCED CTAs!):**
+  * End the spoken Reel using this natural closing style: "{share_cta}".
+  * **STRICTLY FORBID** forced robotic commands like "พิมพ์ 'เคย' หรือ 'ไม่เคย'", "พิมพ์เลข 1", "กดเซฟ", "กดแชร์", "กดติดตาม" in `speech`!
+  * Mention the tagged book casually and smoothly like a smart friend sharing a good read (e.g., "เรื่องนี้มีขยายความละเอียดมากในหนังสือที่แปะไว้ข้างล่าง ลองเข้าไปดูเพิ่มเติมได้นะครับ"), then end cleanly with a sharp Mic-Drop or soft curiosity line so viewers naturally respect the page and hit Follow!
+  * Keep `facebook_caption` warm and conversational (2 sharp lines + 1 natural open question + 4 hashtags, NO forced "พิมพ์ 1"!).
 
 STRICT ANTI-REPEAT: Must NOT repeat or overlap any previous Reel title below:
 {json.dumps(past_titles, ensure_ascii=False)}
@@ -214,14 +218,14 @@ Return ONLY this JSON:
 {{
   "title": "punchy 2-6 word Thai cover hook (max 34 chars, NO English jargon)",
   "title_hl": "exact 2-3 word substring of title to highlight in yellow",
-  "speech": "115-145 spoken Thai words with <short pause> ending with book CTA + 1-word comment prompt",
+  "speech": "115-145 spoken Thai words with <short pause>, casual friend-like book mention, ending smoothly with a Mic-Drop or soft curiosity line (ZERO forced commands like พิมพ์ 1)",
   "beats": [
     {{"caption": "short phrase 1", "pop_word": "คำเน้น1", "visual_mode": "real_video", "visual_query": "human eye", "ai_prompt": ""}},
     {{"caption": "short phrase 2", "pop_word": "คำเน้น2", "visual_mode": "ai_photo", "visual_query": "cafe conversation", "ai_prompt": "A 30-year-old Thai corporate worker smiling politely across a cafe table while feet angle toward the exit door"}},
     {{"caption": "short phrase 3", "pop_word": "คำเน้น3", "visual_mode": "ai_cartoon", "visual_query": "man thinking", "ai_prompt": "A 2D cartoon colleague lifting a happy paper mask to reveal cold scheming eyes underneath"}},
-    {{"caption": "กดดูหนังสือที่แท็กด้านล่างครับ", "pop_word": "แท็กด้านล่าง", "visual_mode": "real_video", "visual_query": "open book", "ai_prompt": ""}}
+    {{"caption": "รายละเอียดเต็มๆ อยู่ในหนังสือข้างล่างครับ", "pop_word": "หนังสือข้างล่าง", "visual_mode": "real_video", "visual_query": "open book", "ai_prompt": ""}}
   ],
-  "facebook_caption": "2 sharp Thai lines + 1-word binary comment question + 4 hashtags (NO external Lazada/TikTok links!)"
+  "facebook_caption": "2 sharp Thai lines + 1 warm natural conversation question + 4 hashtags (NO forced พิมพ์ 1 and NO external Lazada/TikTok links!)"
 }}"""
         raw = call_gemini_text(prompt, system)
         data = extract_json(raw)

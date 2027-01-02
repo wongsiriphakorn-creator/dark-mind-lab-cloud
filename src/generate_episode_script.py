@@ -223,7 +223,7 @@ MANDATORY ANTI-MONOTONY VIRAL PLAYBOOK FOR THIS EPISODE (Do NOT repeat generic f
 - **NEVER** start with "สวัสดีครับ วันนี้เราจะมา..." — hit the psychological Hook on the very first second!
 - **NO ENGLISH ACADEMIC JARGON IN HEADLINE/HOOK:** NEVER put academic terms like "Halo Effect", "Zeigarnik Effect", "Cognitive Bias" in `youtube_title`, Chapter 1 `title`, or the first 3 seconds — always describe the raw, painful, relatable everyday Thai adult moment (target audience: 88% aged 25-54)!
 - **Storytelling Arc ({struct_pick['name']}):** {struct_pick['instruction']}
-- **1-Word Comment & Share Trigger:** Include at least ONE hauntingly relatable, quotable 'mirror truth' line, AND end both the spoken Chapter 7 AND `facebook_caption` with this exact easy 1-word binary prompt to unlock comments & shares: "{cta_pick}"
+- **Natural High-Class Closing (NO FORCED CTAs!):** Include at least ONE hauntingly relatable, quotable 'mirror truth' line. End Chapter 7 using this natural closing style: "{cta_pick}". **STRICTLY FORBID** forced robotic commands like "พิมพ์ 'เคย' หรือ 'ไม่เคย'", "พิมพ์เลข 1", "กดไลก์กดแชร์กดติดตาม" in the spoken voiceover — make viewers genuinely respect the channel and WANT to follow on their own! (Put a gentle, natural conversational question in `facebook_caption` / `youtube_description` instead.)
 
 Requirements:
 1. Exactly 7 chapters following the chosen Storytelling Arc above:
