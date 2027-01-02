@@ -88,19 +88,28 @@ def clean_spoken_thai(text: str) -> str:
     return text
 
 
-# Weighted toward the 4 real-data top-performing pillars on Dark Mind Lab Page (25-54 Thai working adults):
-# Body language/reading people (1,037 & 99 views), Workplace politics (147 views), Fear/scams (135 & 90 views), Relationships (83 views)
+# 20 rich adult Thai psychology subdomains aligned 1-to-1 with our 20 verified Shopee Mall Extra Comm books!
 SUBDOMAINS = [
-    "Body Language, Micro-expressions & Spotting Hidden Lies in Daily Life",
-    "Workplace Politics, Toxic Coworkers & Quiet Office Power Games",
-    "Relationship Psychology, One-Sided Effort & Silent Red Flags",
-    "Social Engineering, Everyday Scams & Fear Manipulation",
-    "Body Language & Reading Hidden Intentions Behind Polite Smiles",
-    "Workplace Boundaries, Being Taken Advantage Of & Earning Respect",
-    "Emotional Manipulation, Guilt-Tripping & Silent Treatment in Relationships",
-    "Behavioral Money Traps, Impulse Spending & Everyday Persuasion",
-    "Hidden Social Status Signals, Quiet Confidence & People-Reading",
-    "Overthinking, Dopamine Traps & Regaining Mental Control",
+    "Body Language, Micro-expressions & Spotting Hidden Lies from Posture and Feet",
+    "Workplace Politics, Toxic Coworkers & Quietly Handling Annoying People",
+    "Boundaries, People-Pleasing & Having the Courage to Say No Without Guilt",
+    "Influence, Persuasion & Subtle Mind Games People Use in Meetings",
+    "Relationship Psychology, One-Sided Effort & What Nobody Teaches About Love",
+    "Reading People Instantly, Mindreading Cues & Spotting Fake Smiles",
+    "Executive Presence, Quiet Leadership & Earning Respect at Work",
+    "Emotional Mastery, Staying Calm Under Provocation & High EQ in Adult Life",
+    "Behavioral Money Traps, Impulse Spending & Retail Psychology",
+    "Dark Psychology Secrets, Covert Manipulation & Psychological Defense",
+    "Surviving Toxic People, Gaslighting & Silent Red Flags in Relationships",
+    "Negotiation Tactics, Salary Bargaining & Never Losing Leverage",
+    "Overthinking at Night, Perfectionism & Releasing Unnecessary Worry",
+    "Everyday Communication Hacks, Instant Rapport & Speaking So People Listen",
+    "Dopamine Traps, Smartphone Addiction & Reclaiming Deep Focus",
+    "Cognitive Biases, Fast vs Slow Brain Traps & Smarter Life Decisions",
+    "Quiet Confidence, Self-Respect & Overcoming Impostor Syndrome",
+    "Wealth Mindset, Escaping the Rat Race & Financial Psychology",
+    "Habit Loops, Breaking Procrastination & 1% Compounding Self-Discipline",
+    "Self-Worth, Protecting Your Energy & Positive Psychological Resilience",
 ]
 
 

@@ -60,6 +60,19 @@ CATEGORY_FALLBACKS: dict[str, list[str]] = {
     "marketing": ["shopping mall", "supermarket shopping", "credit card", "online shopping", "coffee shop", "store window"],
     "psychology": ["man thinking", "chess game", "writing notebook", "human eye", "night city", "reading book"],
     "dark_psychology": ["chess game", "man thinking", "human eye", "business meeting", "reading book", "night city"],
+    "reading_people_faces": ["human eye", "serious man", "cafe conversation", "business meeting", "woman thinking", "reading book"],
+    "boundaries_people_pleasing": ["office worker", "man thinking", "lonely window", "walking city", "cafe conversation", "reading book"],
+    "toxic_people_workplace": ["business meeting", "office desk", "stressed man", "office laptop", "typing laptop", "reading book"],
+    "toxic_relationship_redflags": ["couple talking", "smartphone night", "lonely window", "woman thinking", "night city", "reading book"],
+    "emotional_mastery_eq": ["deep breath", "man thinking", "office worker", "rain window", "coffee cup", "reading book"],
+    "influence_mind_games": ["chess game", "business meeting", "business handshake", "cafe conversation", "serious man", "reading book"],
+    "communication_persuasion": ["cafe conversation", "business meeting", "couple talking", "business handshake", "coffee shop", "reading book"],
+    "overthinking_anxiety": ["smartphone night", "lonely window", "clock ticking", "man thinking", "night city", "reading book"],
+    "thinking_bias_traps": ["chess game", "man thinking", "writing notebook", "clock ticking", "office desk", "reading book"],
+    "wealth_money_mindset": ["counting money", "stock market", "business finance", "office laptop", "city skyline", "reading book"],
+    "focus_deep_work": ["smartphone night", "working laptop", "writing notebook", "clock ticking", "coffee desk", "reading book"],
+    "quiet_confidence_charisma": ["walking city", "businessman office", "coffee shop", "serious man", "sunset window", "reading book"],
+    "self_worth_subtle_art": ["sunrise window", "walking city", "coffee cup", "writing notebook", "woman smiling", "reading book"],
 }
 
 CINEMA_VIDEO_QUERIES = CATEGORY_FALLBACKS["psychology"]

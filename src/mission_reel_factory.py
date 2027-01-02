@@ -131,19 +131,32 @@ def get_dur(p: Path) -> float:
 
 
 def pick_book(catalog: dict, reel_num: int) -> dict:
-    """Weighted rotation favoring real-data winning categories while rotating all 7 verified Shopee books."""
+    """Rotates cleanly across ALL 20 verified Shopee Mall + Extra Comm books (zero repeat across 4 full days of 5 Reels/day!)."""
     by_cat = {catalog["default_book"]["category"]: catalog["default_book"]}
     for b in catalog.get("books", []):
         by_cat[b["category"]] = b
+    # Interleaved high-variety sequence: alternates top viral pillars (body language, workplace, boundaries, toxic people, relationships, dark psych, money, EQ, focus)
     order = [
-        "body_language_lies",      # Proven #1 winner (1,037 views!)
-        "workplace_power",         # Proven #2 winner (147 views!)
-        "relationship_attraction", # Proven rising winner (83 views!)
-        "dark_psychology",         # Core brand bestseller (9% commission!)
-        "body_language_lies",
-        "money_finance",
-        "habits_dopamine",
-        "negotiation_persuasion",
+        "body_language_lies",          # 1. จิตวิทยารู้ใจคนจากท่าทาง (4.9★, 7% Extra)
+        "toxic_people_workplace",      # 2. จิตวิทยาตีเนียน จัดการคนน่ารำคาญ (5.0★, 7% Extra)
+        "boundaries_people_pleasing",  # 3. กล้าที่จะถูกเกลียด (5.0★, 7K+ sold, 7% Extra)
+        "influence_mind_games",        # 4. HBR การโน้มน้าวจูงใจคน (4.9★, 11% Extra!)
+        "relationship_attraction",     # 5. เรื่องที่ไม่มีใครสอนเกี่ยวกับความรัก (5.0★, 10K+ sold, 7% Extra)
+        "reading_people_faces",        # 6. จิตวิทยาอ่านใจคนขั้นสุด MINDREADER (5.0★, 7K+ sold, 7% Extra)
+        "workplace_power",             # 7. HBR การแสดงภาวะผู้นำ (4.9★, 11% Extra!)
+        "emotional_mastery_eq",        # 8. คนน่าโมโหคนนั้น จะยั่วอารมณ์ฉันไม่ได้ (5.0★, 1K+ sold, 7% Extra)
+        "money_finance",               # 9. The Psychology of Money (4.9★, 3K+ sold, 7% Extra)
+        "dark_psychology",             # 10. จิตวิทยา Top Secret รู้แล้วเหยียบไว้ (5.0★, 7% Extra)
+        "toxic_relationship_redflags", # 11. วิธีรอดพ้นจาก "คนเป็นพิษ" (4.9★, 7% Extra)
+        "negotiation_persuasion",      # 12. กลยุทธ์การเจรจาต่อรอง HBE (5.0★, 11% Extra!)
+        "overthinking_anxiety",        # 13. คิดมากไปทำไม (5.0★, 7% Extra)
+        "communication_persuasion",    # 14. เทคนิคพูดพร้อมใช้ (5.0★, 9% Extra!)
+        "focus_deep_work",             # 15. ใด ๆ ในโลกล้วน...โดพามีน (4.9★, 1K+ sold, 6% Extra)
+        "thinking_bias_traps",         # 16. THINKING, FAST AND SLOW (4.9★, ฿55/order!, 7% Extra)
+        "quiet_confidence_charisma",   # 17. Confidence 8 ขั้นตอนสร้างความมั่นใจ (5.0★, 7% Extra)
+        "wealth_money_mindset",        # 18. พ่อรวยสอนลูก ฉบับ 25 ปี (4.9★, 7% Extra)
+        "habits_dopamine",             # 19. Atomic Habits (4.9★, 9K+ sold, 7% Extra)
+        "self_worth_subtle_art",       # 20. Good Vibes, Good Life (5.0★, 40K+ sold, 7% Extra)
     ]
     cat = order[(reel_num - 1) % len(order)]
     return by_cat.get(cat, catalog["default_book"])
